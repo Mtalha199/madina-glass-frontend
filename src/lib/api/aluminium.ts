@@ -31,6 +31,11 @@ export interface AluminiumStockEntry {
   createdAt: string;
   branch?: AluminiumBranch;
   priceItem?: AluminiumPriceItem;
+  companyItemId?: number | null;
+  companyProfileName?: string | null;
+  companyThickness?: string | null;
+  companyFinish?: string | null;
+  companyName?: string | null;
 }
 
 export interface AluminiumInvoiceLine {
@@ -48,6 +53,7 @@ export interface AluminiumInvoice {
   id: number;
   invoiceNumber: string;
   branchId: number;
+  customerId?: number | null;
   customerName: string;
   customerPhone: string;
   customerAddress?: string | null;
@@ -82,8 +88,13 @@ export interface AluminiumCompanyItem {
   updatedAt?: string;
   company?: AluminiumCompany;
 }
+export interface AluminiumWindowType { id: number; name: string; description?: string | null; }
 
 export const aluminiumApi = {
+  getWindowTypes: async () => (await apiClient.get("/aluminium/window-types")).data,
+  createWindowType: async (data: { name: string; description?: string }) => (await apiClient.post("/aluminium/window-types", data)).data,
+  updateWindowType: async (id: number, data: { name: string; description?: string }) => (await apiClient.patch(`/aluminium/window-types/${id}`, data)).data,
+  deleteWindowType: async (id: number) => (await apiClient.delete(`/aluminium/window-types/${id}`)).data,
   getCompanies: async () => (await apiClient.get("/aluminium/companies")).data,
   getCompany: async (id: number) => (await apiClient.get(`/aluminium/companies/${id}`)).data,
   createCompany: async (data: { name: string }) => (await apiClient.post("/aluminium/companies", data)).data,
@@ -120,9 +131,17 @@ export const aluminiumApi = {
     notes?: string;
   }) => (await apiClient.post("/aluminium/stock", data)).data,
   deleteStock: async (id: number) => (await apiClient.delete(`/aluminium/stock/${id}`)).data,
+  calculateMaterials: async (data: {
+    companyId: number;
+    windowType: string;
+    width?: number;
+    height?: number;
+    items: Array<{ companyItemId: number; quantity: number }>;
+  }) => (await apiClient.post("/aluminium/material-calculator", data)).data,
   getInvoices: async () => (await apiClient.get("/aluminium/invoices")).data,
   getInvoiceById: async (id: number) => (await apiClient.get(`/aluminium/invoices/${id}`)).data,
   createInvoice: async (data: {
+    customerId?: number;
     customerName: string;
     customerPhone: string;
     customerAddress?: string;
