@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/common/PageHeader";
 import Button from "@/components/ui/button/Button";
@@ -479,6 +479,19 @@ export default function CompanyItemsPageContent({ companyId }: { companyId: numb
   const [editingItem, setEditingItem] = useState<AluminiumCompanyItem | null>(null);
   const [pdfImportOpen, setPdfImportOpen] = useState(false);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState("import");
+
+  const visibleItems = useMemo(() => {
+    // Ignore spacing and punctuation when searching codes: M26F also finds M-26 F.
+    const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const query = normalize(search);
+    const filtered = items.filter((item) => !query ||
+      normalize(`${item.profileName} ${item.thickness} ${item.type}`).includes(query));
+    return filtered.sort((a, b) => sortOrder === "name"
+      ? a.profileName.localeCompare(b.profileName, undefined, { numeric: true }) || a.id - b.id
+      : a.id - b.id);
+  }, [items, search, sortOrder]);
 
   const loadData = async () => {
     if (!Number.isFinite(companyId)) {
@@ -581,7 +594,20 @@ export default function CompanyItemsPageContent({ companyId }: { companyId: numb
             <h3 className="font-semibold">Company Items</h3>
             <p className="text-xs text-gray-500">Profile name, thickness, type and amount.</p>
           </div>
-          <span className="text-sm text-gray-500">{items.length} total</span>
+          <span className="text-sm text-gray-500">{visibleItems.length} of {items.length} items</span>
+        </div>
+        <div className="grid grid-cols-1 gap-4 border-b border-gray-100 px-6 py-4 dark:border-gray-800 md:grid-cols-2">
+          <div>
+            <Label>Search Profiles</Label>
+            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search M-26 F, thickness or finish" />
+          </div>
+          <div>
+            <Label>Display Order</Label>
+            <select className="w-full rounded-xl border p-3 bg-transparent dark:text-white" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+              <option value="import">Import order (same as PDF preview)</option>
+              <option value="name">Profile name (A–Z)</option>
+            </select>
+          </div>
         </div>
         <div className="max-w-full overflow-x-auto">
           <table className="w-full text-left">
@@ -595,14 +621,14 @@ export default function CompanyItemsPageContent({ companyId }: { companyId: numb
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {items.length === 0 ? (
+              {visibleItems.length === 0 ? (
                 <tr>
                   <td className="px-6 py-6 text-sm text-gray-500" colSpan={5}>
-                    No items yet. Add one manually or import from PDF.
+                    {items.length === 0 ? "No items yet. Add one manually or import from PDF." : "No matching profiles. Try another profile name, thickness or finish."}
                   </td>
                 </tr>
               ) : (
-                items.map((item) => (
+                visibleItems.map((item) => (
                   <tr key={item.id} className="text-sm">
                     <td className="px-6 py-4 font-medium">{item.profileName}</td>
                     <td className="px-6 py-4 text-gray-500">{item.thickness}</td>

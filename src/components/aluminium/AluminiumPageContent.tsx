@@ -20,10 +20,10 @@ import { PlusIcon, DownloadIcon, HorizontaLDots, TrashBinIcon } from "@/icons";
 import Skeleton from "@/components/ui/skeleton/Skeleton";
 import Pagination from "@/components/tables/Pagination";
 import { usePagination } from "@/hooks/usePagination";
-import { customersApi } from "@/lib/api/customer";
+import QuotationForm, { AluminiumQuotation } from './QuotationForm';
 
 type InvoiceMode = "CUSTOMER" | "LABOUR";
-type TabKey = "stock" | "price-list" | "invoices";
+type TabKey = "stock" | "invoices";
 
 const emptyStockForm = () => ({
   companyId: "",
@@ -46,13 +46,6 @@ const emptyPriceForm = () => ({
   isActive: true,
 });
 
-const createInvoiceLine = () => ({
-  priceItemId: "",
-  type: "",
-  length: "",
-  quantity: 1,
-  rate: 0,
-});
 
 function toMoney(value: number) {
   return `Rs. ${Number(value || 0).toLocaleString()}`;
@@ -626,274 +619,6 @@ function DeleteStockModal({
 }
 
 
-function CreateInvoiceModal({
-  isOpen,
-  priceItems,
-  onClose,
-  onSubmit,
-}: {
-  isOpen: boolean;
-  priceItems: AluminiumPriceItem[];
-  onClose: () => void;
-  onSubmit: (data: any) => Promise<void>;
-}) {
-  const [customers, setCustomers] = useState<any[]>([]);
-  const [customersLoading, setCustomersLoading] = useState(false);
-  const [form, setForm] = useState({
-    customerId: "",
-    customerName: "",
-    customerPhone: "",
-    customerAddress: "",
-    invoiceType: "CUSTOMER" as InvoiceMode,
-    remarks: "",
-    discount: 0,
-    carriage: 0,
-    paidAmount: 0,
-  });
-  const [items, setItems] = useState([createInvoiceLine()]);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen || form.invoiceType !== "CUSTOMER") return;
-    setCustomersLoading(true);
-    customersApi.getCustomers()
-      .then((res) => setCustomers(res?.data || res || []))
-      .catch(() => setCustomers([]))
-      .finally(() => setCustomersLoading(false));
-  }, [isOpen, form.invoiceType]);
-
-  const selectCustomer = (customerId: string) => {
-    const selected = customers.find((customer) => String(customer.id) === customerId);
-    setForm((prev) => ({
-      ...prev,
-      customerId,
-      customerName: selected?.name || "",
-      customerPhone: selected?.phone || "",
-      customerAddress: selected?.address || "",
-    }));
-  };
-
-  const branchPriceItems = useMemo(
-    () => priceItems.filter((item) => item.isActive),
-    [priceItems]
-  );
-
-  const subtotal = useMemo(
-    () => items.reduce((acc, item) => acc + Number(item.quantity || 0) * Number(item.rate || 0), 0),
-    [items]
-  );
-  const grandTotal = Number((subtotal - Number(form.discount || 0) + Number(form.carriage || 0)).toFixed(2));
-  const balance = Number((grandTotal - Number(form.paidAmount || 0)).toFixed(2));
-
-  const updateLine = (index: number, field: string, value: any) => {
-    const next = [...items];
-    const updated = { ...next[index], [field]: value };
-    if (field === "priceItemId") {
-      const selected = branchPriceItems.find((item) => String(item.id) === String(value));
-      if (selected) {
-        updated.type = selected.type;
-        updated.length = selected.length;
-        updated.rate = Number(selected.saleRate || 0);
-      }
-    }
-    next[index] = updated;
-    setItems(next);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if ((form.invoiceType === "CUSTOMER" && !form.customerId) || !form.customerName.trim() || !form.customerPhone.trim() || items.length === 0) return;
-    setSaving(true);
-    try {
-      await onSubmit({
-        customerId: form.customerId ? Number(form.customerId) : undefined,
-        customerName: form.customerName.trim(),
-        customerPhone: form.customerPhone.trim(),
-        customerAddress: form.customerAddress.trim() || undefined,
-        invoiceType: form.invoiceType,
-        remarks: form.remarks.trim() || undefined,
-        discount: Number(form.discount || 0),
-        carriage: Number(form.carriage || 0),
-        paidAmount: Number(form.paidAmount || 0),
-        items: items.map((item) => ({
-          priceItemId: item.priceItemId ? Number(item.priceItemId) : undefined,
-          type: item.type.trim(),
-          length: item.length.trim(),
-          quantity: Number(item.quantity || 0),
-          rate: Number(item.rate || 0),
-        })),
-      });
-      setItems([createInvoiceLine()]);
-      onClose();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-[1280px] m-4">
-      <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 max-h-[95vh] overflow-y-auto">
-        <h4 className="text-2xl font-semibold mb-4">New Aluminium Invoice</h4>
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {form.invoiceType === "CUSTOMER" && (
-              <div>
-                <Label>Select Existing Customer</Label>
-                <select
-                  className="w-full border rounded-xl p-2 bg-transparent"
-                  value={form.customerId}
-                  onChange={(e) => selectCustomer(e.target.value)}
-                  required
-                  disabled={customersLoading}
-                >
-                  <option value="">{customersLoading ? "Loading customers..." : "Select customer"}</option>
-                  {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name} — {customer.phone}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <Label>Customer Name</Label>
-              <Input value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} disabled={form.invoiceType === "CUSTOMER"} />
-            </div>
-            <div>
-              <Label>Phone</Label>
-              <Input value={form.customerPhone} onChange={(e) => setForm({ ...form, customerPhone: e.target.value })} disabled={form.invoiceType === "CUSTOMER"} />
-            </div>
-            <div>
-              <Label>Address</Label>
-              <Input value={form.customerAddress} onChange={(e) => setForm({ ...form, customerAddress: e.target.value })} disabled={form.invoiceType === "CUSTOMER"} />
-            </div>
-            <div>
-              <Label>Invoice Type</Label>
-              <select
-                className="w-full border rounded-xl p-2 bg-transparent"
-                value={form.invoiceType}
-                onChange={(e) => setForm({ ...form, invoiceType: e.target.value as InvoiceMode })}
-              >
-                <option value="CUSTOMER">Customer</option>
-                <option value="LABOUR">Labour</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="border rounded-2xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600">
-                  <tr>
-                    <th className="p-3">Item</th>
-                    <th className="p-3">Type</th>
-                    <th className="p-3">Length</th>
-                    <th className="p-3">Qty</th>
-                    <th className="p-3">Rate</th>
-                    <th className="p-3">Total</th>
-                    <th className="p-3"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item, idx) => (
-                    <tr key={idx} className="border-t">
-                      <td className="p-2">
-                        <select
-                          className="w-full border rounded-xl p-2 bg-transparent"
-                          value={item.priceItemId}
-                          onChange={(e) => updateLine(idx, "priceItemId", e.target.value)}
-                        >
-                          <option value="">Manual</option>
-                          {branchPriceItems.map((priceItem) => (
-                            <option key={priceItem.id} value={priceItem.id}>
-                              {priceItem.type} - {priceItem.length}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="p-2">
-                        <Input value={item.type} onChange={(e) => updateLine(idx, "type", e.target.value)} />
-                      </td>
-                      <td className="p-2">
-                        <Input value={item.length} onChange={(e) => updateLine(idx, "length", e.target.value)} />
-                      </td>
-                      <td className="p-2">
-                        <Input type="number" value={item.quantity} onChange={(e) => updateLine(idx, "quantity", Number(e.target.value))} />
-                      </td>
-                      <td className="p-2">
-                        <Input type="number" value={item.rate} onChange={(e) => updateLine(idx, "rate", Number(e.target.value))} />
-                      </td>
-                      <td className="p-2 font-semibold">{toMoney(Number(item.quantity || 0) * Number(item.rate || 0))}</td>
-                      <td className="p-2">
-                        <button
-                          type="button"
-                          onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== idx))}
-                          className="text-red-500 hover:bg-red-50 p-1 rounded-lg"
-                        >
-                          <TrashBinIcon className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <Button type="button" variant="outline" size="sm" onClick={() => setItems((prev) => [...prev, createInvoiceLine()])}>
-            + Add Line
-          </Button>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <Label>Remarks</Label>
-              <textarea
-                className="w-full border rounded-xl p-3 h-28 bg-transparent"
-                value={form.remarks}
-                onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-              />
-            </div>
-            <div className="bg-gray-50 dark:bg-white/5 rounded-2xl p-4 space-y-3">
-              <div className="flex justify-between">
-                <span>Sub Total</span>
-                <span className="font-semibold">{toMoney(subtotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Discount</span>
-                <Input type="number" value={form.discount} onChange={(e) => setForm({ ...form, discount: Number(e.target.value) })} className="w-28 text-right" />
-              </div>
-              <div className="flex justify-between">
-                <span>Carriage</span>
-                <Input type="number" value={form.carriage} onChange={(e) => setForm({ ...form, carriage: Number(e.target.value) })} className="w-28 text-right" />
-              </div>
-              <div className="flex justify-between text-lg font-bold">
-                <span>Grand Total</span>
-                <span>{toMoney(grandTotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Paid Amount</span>
-                <Input type="number" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: Number(e.target.value) })} className="w-28 text-right" />
-              </div>
-              <div className="flex justify-between font-semibold text-brand-500">
-                <span>Balance</span>
-                <span>{toMoney(balance)}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Create Invoice"}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </Modal>
-  );
-}
 
 function ViewInvoiceModal({
   isOpen,
@@ -1003,7 +728,7 @@ function ViewInvoiceModal({
         <div className="flex items-start justify-between border-b pb-4">
           <div>
             <h2 className="text-3xl font-black text-brand-500 uppercase">Madina Glass</h2>
-            <p className="text-sm text-gray-500">Aluminium Invoice</p>
+            <p className="text-sm text-gray-500">Aluminium Quotation</p>
           </div>
           <div className="text-right">
             <p className="font-semibold">{invoice.invoiceNumber}</p>
@@ -1018,7 +743,7 @@ function ViewInvoiceModal({
             <p className="text-sm text-gray-500">{invoice.customerPhone}</p>
           </div>
           <div className="rounded-2xl bg-gray-50 dark:bg-white/5 p-4">
-            <p className="text-xs text-gray-500">Invoice Type</p>
+            <p className="text-xs text-gray-500">Quotation Type</p>
             <p className="font-semibold">{invoice.invoiceType}</p>
             <p className="text-sm text-gray-500">Status: {invoice.status}</p>
           </div>
@@ -1104,100 +829,20 @@ function ViewInvoiceModal({
   );
 }
 
-function MaterialCalculatorModal({
-  isOpen, companies, windowTypes, onClose,
-}: { isOpen: boolean; companies: AluminiumCompany[]; windowTypes: AluminiumWindowType[]; onClose: () => void }) {
-  const [companyId, setCompanyId] = useState("");
-  const [companyItems, setCompanyItems] = useState<AluminiumCompanyItem[]>([]);
-  const [windowType, setWindowType] = useState("");
-  const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
-  const [lines, setLines] = useState([{ companyItemId: "", quantity: 0 }]);
-  const [result, setResult] = useState<any>(null);
-  const [loadingItems, setLoadingItems] = useState(false);
-  const [calculating, setCalculating] = useState(false);
-  const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setResult(null); setError("");
-  }, [isOpen]);
 
-  const selectCompany = async (value: string) => {
-    setCompanyId(value); setCompanyItems([]); setResult(null);
-    if (!value) return;
-    setLoadingItems(true);
-    try {
-      const res = await aluminiumApi.getCompanyItems(Number(value));
-      setCompanyItems(res?.data || res || []);
-    } catch { setError("Unable to load this company's items."); }
-    finally { setLoadingItems(false); }
-  };
-
-  const calculate = async () => {
-    setError(""); setResult(null);
-    const validLines = lines.filter((line) => line.companyItemId && Number(line.quantity) > 0);
-    if (!companyId || !validLines.length) { setError("Select a company and add at least one profile with a quantity."); return; }
-    setCalculating(true);
-    try {
-      const res = await aluminiumApi.calculateMaterials({
-        companyId: Number(companyId), windowType, width: Number(width || 0), height: Number(height || 0),
-        items: validLines.map((line) => ({ companyItemId: Number(line.companyItemId), quantity: Number(line.quantity) })),
-      });
-      setResult(res?.data || res);
-    } catch (err: any) { setError(err?.response?.data?.message || "Could not calculate materials."); }
-    finally { setCalculating(false); }
-  };
-
-  return <Modal isOpen={isOpen} onClose={onClose} className="max-w-[1150px] m-4">
-    <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 max-h-[95vh] overflow-y-auto">
-      <h4 className="text-2xl font-semibold">Window Material Calculator</h4>
-      <p className="text-sm text-gray-500 mt-1">Enter the design and each required profile quantity. Rates are always read from Company Items.</p>
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-5">
-        <div><Label>Company / Rate List</Label><select className="w-full border rounded-xl p-2 bg-transparent" value={companyId} onChange={(e) => void selectCompany(e.target.value)}><option value="">Select company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>
-        <div><Label>Window Type</Label><select className="w-full border rounded-xl p-2 bg-transparent" value={windowType} onChange={(e) => setWindowType(e.target.value)}><option value="">Select window type</option>{windowTypes.map((type) => <option key={type.id} value={type.name}>{type.name}</option>)}</select></div>
-        <div><Label>Width (mm / your unit)</Label><Input type="number" value={width} onChange={(e) => setWidth(Number(e.target.value))} /></div>
-        <div><Label>Height (mm / your unit)</Label><Input type="number" value={height} onChange={(e) => setHeight(Number(e.target.value))} /></div>
-      </div>
-      <div className="border rounded-2xl overflow-x-auto mt-6">
-        <table className="w-full min-w-[740px] text-sm"><thead className="bg-gray-50 dark:bg-gray-800"><tr><th className="p-3 text-left">Profile</th><th className="p-3 text-left">Thickness / Finish</th><th className="p-3">Rate</th><th className="p-3">Required Qty</th><th className="p-3"></th></tr></thead>
-          <tbody>{lines.map((line, index) => { const item = companyItems.find((row) => String(row.id) === line.companyItemId); return <tr className="border-t" key={index}><td className="p-2"><select className="w-full border rounded-xl p-2 bg-transparent" value={line.companyItemId} disabled={loadingItems} onChange={(e) => setLines((current) => current.map((row, i) => i === index ? { ...row, companyItemId: e.target.value } : row))}><option value="">{loadingItems ? "Loading profiles..." : "Select profile"}</option>{companyItems.map((row) => <option key={row.id} value={row.id}>{row.profileName} — {row.thickness} — {row.type} — {toMoney(row.amount)}</option>)}</select></td><td className="p-2">{item ? `${item.thickness} / ${item.type}` : "—"}</td><td className="p-2 text-center">{item ? toMoney(item.amount) : "—"}</td><td className="p-2"><Input type="number" min="0" value={line.quantity} onChange={(e) => setLines((current) => current.map((row, i) => i === index ? { ...row, quantity: Number(e.target.value) } : row))} /></td><td className="p-2 text-center"><button type="button" className="text-red-500" onClick={() => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : current)}>Remove</button></td></tr>; })}</tbody>
-        </table>
-      </div>
-      <div className="flex justify-between mt-4"><Button type="button" variant="outline" onClick={() => setLines((current) => [...current, { companyItemId: "", quantity: 0 }])}>+ Add Profile</Button><Button type="button" onClick={() => void calculate()} disabled={calculating}>{calculating ? "Calculating..." : "Calculate Amount"}</Button></div>
-      {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
-      {result && <div className="mt-6"><div className="rounded-xl bg-brand-50 dark:bg-brand-500/10 p-4 flex justify-between"><span>{result.windowType} material total</span><strong>{toMoney(result.total)}</strong></div><div className="border rounded-2xl overflow-x-auto mt-4"><table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800"><tr><th className="p-3 text-left">Profile</th><th className="p-3">Qty</th><th className="p-3">Rate</th><th className="p-3">Amount</th><th className="p-3">Matching Stock</th></tr></thead><tbody>{result.items.map((item: any) => <tr key={item.companyItemId} className="border-t"><td className="p-3">{item.profileName} <span className="text-gray-500">({item.thickness}, {item.finish})</span></td><td className="p-3 text-center">{item.quantity}</td><td className="p-3 text-center">{toMoney(item.rate)}</td><td className="p-3 text-center font-semibold">{toMoney(item.amount)}</td><td className={`p-3 text-center font-semibold ${item.stockStatus === "AVAILABLE" ? "text-green-600" : "text-red-600"}`}>{item.availableStock} — {item.stockStatus === "AVAILABLE" ? "Available" : "Short"}</td></tr>)}</tbody></table></div></div>}
-    </div>
-  </Modal>;
-}
-
-function WindowTypesModal({ isOpen, types, onClose, onRefresh }: { isOpen: boolean; types: AluminiumWindowType[]; onClose: () => void; onRefresh: () => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const reset = () => { setName(""); setDescription(""); setEditingId(null); setError(""); };
-  useEffect(() => { if (isOpen) reset(); }, [isOpen]);
-  const save = async (event: React.FormEvent) => { event.preventDefault(); if (!name.trim()) return; setSaving(true); setError(""); try { if (editingId) await aluminiumApi.updateWindowType(editingId, { name: name.trim(), description: description.trim() || undefined }); else await aluminiumApi.createWindowType({ name: name.trim(), description: description.trim() || undefined }); await onRefresh(); reset(); } catch (err: any) { setError(err?.response?.data?.message || "Unable to save window type."); } finally { setSaving(false); } };
-  const edit = (type: AluminiumWindowType) => { setEditingId(type.id); setName(type.name); setDescription(type.description || ""); setError(""); };
-  const remove = async (id: number) => { if (!window.confirm("Delete this window type?")) return; await aluminiumApi.deleteWindowType(id); await onRefresh(); if (editingId === id) reset(); };
-  return <Modal isOpen={isOpen} onClose={onClose} className="max-w-[760px] m-4"><div className="bg-white dark:bg-gray-900 rounded-3xl p-6"><h4 className="text-2xl font-semibold">Window Types</h4><p className="text-sm text-gray-500 mt-1">Create the options your staff can select in the material calculator.</p><form onSubmit={(e) => void save(e)} className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 mt-5"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sliding Window" /><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description" /><Button type="submit" disabled={saving}>{saving ? "Saving..." : editingId ? "Update" : "Add Type"}</Button></form>{editingId && <button className="text-sm text-brand-500 mt-2" onClick={reset}>Cancel editing</button>}{error && <p className="text-sm text-red-600 mt-3">{error}</p>}<div className="mt-5 border rounded-2xl divide-y">{types.length === 0 && <p className="p-4 text-sm text-gray-500">No window types yet.</p>}{types.map((type) => <div key={type.id} className="p-4 flex items-center justify-between gap-4"><div><p className="font-medium">{type.name}</p>{type.description && <p className="text-sm text-gray-500">{type.description}</p>}</div><div className="flex gap-3 text-sm"><button className="text-brand-500" onClick={() => edit(type)}>Edit</button><button className="text-red-600" onClick={() => void remove(type.id)}>Delete</button></div></div>)}</div></div></Modal>;
-}
-
-export default function AluminiumPageContent() {
-  const [activeTab, setActiveTab] = useState<TabKey>("stock");
+export default function AluminiumPageContent({ view = "stock" }: { view?: "stock" | "invoices" }) {
+  const activeTab: TabKey = view;
   const [companies, setCompanies] = useState<AluminiumCompany[]>([]);
   const [windowTypes, setWindowTypes] = useState<AluminiumWindowType[]>([]);
-  const [priceItems, setPriceItems] = useState<AluminiumPriceItem[]>([]);
   const [stockEntries, setStockEntries] = useState<AluminiumStockEntry[]>([]);
   const [invoices, setInvoices] = useState<AluminiumInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [pdfImportOpen, setPdfImportOpen] = useState(false);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
-  const [calculatorOpen, setCalculatorOpen] = useState(false);
-  const [windowTypesOpen, setWindowTypesOpen] = useState(false);
+  const [quotations, setQuotations] = useState<AluminiumQuotation[]>([]);
+  const [editingQuotation, setEditingQuotation] = useState<AluminiumQuotation | null>(null);
   const [viewInvoiceId, setViewInvoiceId] = useState<number | null>(null);
   const [downloadRequest, setDownloadRequest] = useState<{ key: number; mode: InvoiceMode } | null>(null);
   const [actionMenu, setActionMenu] = useState<{ id: number; top: number; left: number } | null>(null);
@@ -1206,18 +851,18 @@ export default function AluminiumPageContent() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [companyRes, priceRes, stockRes, invoiceRes, windowTypesRes] = await Promise.all([
+      const [companyRes, stockRes, invoiceRes, windowTypesRes, quotationRes] = await Promise.all([
         aluminiumApi.getCompanies(),
-        aluminiumApi.getPriceList(),
         aluminiumApi.getStock(),
-        aluminiumApi.getInvoices(),
+        view === "invoices" ? aluminiumApi.getInvoices() : Promise.resolve([]),
         aluminiumApi.getWindowTypes(),
+        view === 'invoices' ? aluminiumApi.getQuotations() : Promise.resolve([]),
       ]);
       setCompanies(companyRes.data || companyRes || []);
-      setPriceItems((priceRes.data || priceRes || []).map((row: any) => normalizePriceItem(row) || row));
       setStockEntries((stockRes.data || stockRes || []).map(normalizeStockEntry));
       setInvoices((invoiceRes.data || invoiceRes || []).map(normalizeInvoice));
       setWindowTypes(windowTypesRes.data || windowTypesRes || []);
+      setQuotations(quotationRes.data || quotationRes || []);
     } catch (error) {
       console.error("Failed to load aluminium data", error);
     } finally {
@@ -1227,7 +872,7 @@ export default function AluminiumPageContent() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [view]);
 
   const { currentPage, totalPages, paginatedItems, goToPage, totalItems } = usePagination(invoices, {
     itemsPerPage: 10,
@@ -1257,10 +902,6 @@ export default function AluminiumPageContent() {
     await handleRefresh();
   };
 
-  const handleCreateInvoice = async (data: any) => {
-    await aluminiumApi.createInvoice(data);
-    await handleRefresh();
-  };
 
   const handleDeleteStock = async () => {
     if (!deleteStockEntry) return;
@@ -1303,7 +944,7 @@ export default function AluminiumPageContent() {
   if (loading) {
     return (
       <div>
-        <PageHeader title="Aluminium" subtitle="Stock, price list and invoices" />
+        <PageHeader title={view === "stock" ? "Aluminium Stock" : "Aluminium Quotations"} subtitle="Loading aluminium data..." />
         <Skeleton variant="rectangular" height={420} />
       </div>
     );
@@ -1312,35 +953,27 @@ export default function AluminiumPageContent() {
   return (
     <div>
       <PageHeader
-        title="Aluminium"
-        subtitle="Manage aluminium stock, price list items and invoices."
+        title={view === "stock" ? "Aluminium Stock" : "Aluminium Quotations"}
+        subtitle={view === "stock" ? "Manage aluminium profiles and available stock." : "Calculate materials, save drafts and confirm quotations from one form."}
         breadcrumbs={[
           { label: "Dashboard", href: "/admin/dashboard" },
-          { label: "Aluminium" },
+          { label: view === "stock" ? "Aluminium Stock" : "Aluminium Quotations" },
         ]}
         action={
           <div className="flex gap-2 flex-wrap">
-            <Button variant={activeTab === "stock" ? "primary" : "outline"} onClick={() => setActiveTab("stock")}>
-              Stock
-            </Button>
-            <Button variant={activeTab === "invoices" ? "primary" : "outline"} onClick={() => setActiveTab("invoices")}>
-              Invoices
-            </Button>
-            <Button variant="outline" onClick={() => setStockModalOpen(true)}>
+            {view === "stock" && <Button variant="outline" onClick={() => setStockModalOpen(true)}>
               <PlusIcon className="w-4 h-4 mr-2" />
               Add Stock
-            </Button>
-            <Button onClick={() => setInvoiceModalOpen(true)}>
+            </Button>}
+            {view === "invoices" && <Button onClick={() => { setEditingQuotation(null); setInvoiceModalOpen(true); }}>
               <PlusIcon className="w-4 h-4 mr-2" />
-              New Invoice
-            </Button>
-            <Button variant="outline" onClick={() => setCalculatorOpen(true)}>Material Calculator</Button>
-            <Button variant="outline" onClick={() => setWindowTypesOpen(true)}>Window Types</Button>
+              New Quotation
+            </Button>}
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      {view === "stock" && <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="rounded-2xl border bg-white dark:bg-white/5 p-4">
           <p className="text-xs text-gray-500">Stock Lines</p>
           <p className="text-2xl font-bold">{stockEntries.length}</p>
@@ -1351,6 +984,7 @@ export default function AluminiumPageContent() {
         </div>
       </div>
 
+      }
       {activeTab === "stock" && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
@@ -1396,47 +1030,23 @@ export default function AluminiumPageContent() {
         </div>
       )}
 
-      {activeTab === "price-list" && (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
-            <div className="max-w-full overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="border-b border-gray-100 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-900">
-                  <tr className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                    <th className="px-6 py-4">Type</th>
-                    <th className="px-6 py-4">Length</th>
-                    <th className="px-6 py-4">Unit</th>
-                    <th className="px-6 py-4">Purchase Rate</th>
-                    <th className="px-6 py-4">Sale Rate</th>
-                    <th className="px-6 py-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {priceItems.map((item) => (
-                    <tr key={item.id} className="text-sm">
-                      <td className="px-6 py-4 font-medium">{item.type}</td>
-                      <td className="px-6 py-4">{item.length}</td>
-                      <td className="px-6 py-4">{item.unit}</td>
-                      <td className="px-6 py-4">{toMoney(Number(item.purchaseRate || 0))}</td>
-                      <td className="px-6 py-4">{toMoney(Number(item.saleRate || 0))}</td>
-                      <td className="px-6 py-4">{item.isActive ? "Active" : "Inactive"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
 
       {activeTab === "invoices" && (
         <div className="space-y-6">
+          <div className="overflow-x-auto rounded-2xl border bg-white dark:bg-white/5">
+            <h3 className="p-5 text-lg font-semibold">Saved Quotations</h3>
+            <table className="w-full text-left text-sm"><thead className="bg-gray-50 dark:bg-gray-900"><tr><th className="p-4">Quotation</th><th className="p-4">Customer / Window</th><th className="p-4">Total</th><th className="p-4">Status</th><th className="p-4">Action</th></tr></thead><tbody>
+              {!quotations.length && <tr><td colSpan={5} className="p-5 text-gray-500">No quotations yet. Create one above.</td></tr>}
+              {quotations.map((quote) => <tr className="border-t" key={quote.id}><td className="p-4">{quote.quotationNumber}</td><td className="p-4">{quote.payload.customerName}<div className="text-xs text-gray-500">{quote.payload.windowTypeId && windowTypes.find((type) => type.id === quote.payload.windowTypeId)?.name} · {quote.payload.width} × {quote.payload.height} {quote.payload.dimensionUnit}</div></td><td className="p-4">{toMoney(quote.payload.billValue)}</td><td className="p-4">{quote.convertedInvoiceId ? 'Confirmed' : 'Draft'}</td><td className="p-4"><button className="text-brand-500" onClick={() => { if (quote.convertedInvoiceId) handleOpenInvoice(quote.convertedInvoiceId); else { setEditingQuotation(quote); setInvoiceModalOpen(true); } }}>{quote.convertedInvoiceId ? 'View Quotation' : 'Open / Edit Quotation'}</button></td></tr>)}
+            </tbody></table>
+          </div>
+          <h3 className="text-lg font-semibold">Confirmed Quotations</h3>
           <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
             <div className="max-w-full overflow-x-auto">
               <table className="w-full text-left">
                 <thead className="border-b border-gray-100 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-900">
                   <tr className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                    <th className="px-6 py-4">Invoice</th>
+                    <th className="px-6 py-4">Quotation</th>
                     <th className="px-6 py-4">Customer</th>
                     <th className="px-6 py-4">Type</th>
                     <th className="px-6 py-4">Total</th>
@@ -1491,7 +1101,7 @@ export default function AluminiumPageContent() {
                 }}
                 className="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-white/[0.05]"
               >
-                View Invoice
+                View Quotation
               </button>
               <button
                 type="button"
@@ -1540,15 +1150,14 @@ export default function AluminiumPageContent() {
       />
 
 
-      <CreateInvoiceModal
+      <QuotationForm
         isOpen={invoiceModalOpen}
-        priceItems={priceItems}
+        quotation={editingQuotation}
+        stockEntries={stockEntries}
+        windowTypes={windowTypes}
         onClose={() => setInvoiceModalOpen(false)}
-        onSubmit={handleCreateInvoice}
+        onSaved={async (invoiceId) => { await handleRefresh(); if (invoiceId) handleOpenInvoice(invoiceId); }}
       />
-
-      <MaterialCalculatorModal isOpen={calculatorOpen} companies={companies} windowTypes={windowTypes} onClose={() => setCalculatorOpen(false)} />
-      <WindowTypesModal isOpen={windowTypesOpen} types={windowTypes} onClose={() => setWindowTypesOpen(false)} onRefresh={loadData} />
 
       <ViewInvoiceModal
         isOpen={Boolean(viewInvoiceId)}

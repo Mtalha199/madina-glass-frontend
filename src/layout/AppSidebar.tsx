@@ -98,13 +98,18 @@ const navItems: NavItem[] = [
         path: "/admin/vessels/allocate",
       },
       {
-        name: "Aluminium",
-        path: "/admin/aluminium",
+        name: "Aluminium Stock",
+        path: "/admin/aluminium/stock",
       },
-      {
-        name: "Companies",
-        path: "/admin/aluminium/companies",
-      },
+      { name: "Aluminium Quotations", path: "/admin/aluminium/invoices" },
+    ],
+  },
+  {
+    icon: <ListIcon />,
+    name: "Aluminium Setup",
+    subItems: [
+      { name: "Companies", path: "/admin/aluminium/companies" },
+      { name: "Window Types", path: "/admin/aluminium/window-types" },
     ],
   },
   {
@@ -420,6 +425,16 @@ const AppSidebar: React.FC = () => {
       return pathname === "/admin/vessels" || pathname === "/admin/vessels/";
     }
 
+    // A more specific sidebar destination owns its descendants. For example,
+    // /admin/aluminium/companies belongs to Aluminium Setup, not Inventory.
+    const hasMoreSpecificMatch = navItems.some((item) =>
+      [item.path, ...(item.subItems?.map((subItem) => subItem.path) || [])].some(
+        (candidate) => candidate && candidate !== path && candidate.startsWith(path + "/") &&
+          (pathname === candidate || pathname.startsWith(candidate + "/"))
+      )
+    );
+    if (hasMoreSpecificMatch) return false;
+
     // Check if pathname starts with the nav path and the next character is / or end of string
     // This ensures /vehicle/trackings matches /vehicle/trackings/1 but not /vehicle/trackings-something
     return pathname.startsWith(path + "/") || pathname === path;
@@ -440,7 +455,7 @@ const AppSidebar: React.FC = () => {
       items.forEach((nav, index) => {
         if (nav.subItems) {
           nav.subItems.forEach((subItem) => {
-            if (subItem.path === pathname) {
+            if (isActive(subItem.path)) {
               result = {
                 type: menuType as "main",
                 index,

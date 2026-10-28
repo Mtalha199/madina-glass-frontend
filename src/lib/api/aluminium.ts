@@ -88,12 +88,23 @@ export interface AluminiumCompanyItem {
   updatedAt?: string;
   company?: AluminiumCompany;
 }
-export interface AluminiumWindowType { id: number; name: string; description?: string | null; }
+export type ProfileRole = 'outerWidth' | 'outerHeight' | 'palaTop' | 'palaBottom' | 'pala23' | 'pala28' | 'divider' | 'jali';
+export interface WindowCalculationConfig {
+  rateBasis: 'PER_FOOT' | 'PER_BAR'; stockLengthUnit: 'ft' | 'in' | 'mm'; standardBarInches: number; kerfInches: number;
+  rules: Array<{ role: ProfileRole; drawing: 'two-pala' | 'fixed' | 'door'; axis: 'width' | 'height' | 'palaWidth' | 'palaHeight'; multiplier: number; offset: number; pieces: number }>;
+}
+export interface AluminiumWindowType { id: number; name: string; description?: string | null; calculationConfig?: WindowCalculationConfig | null; }
 
 export const aluminiumApi = {
+  getQuotations: async () => (await apiClient.get('/aluminium/quotations')).data,
+  previewQuotation: async (data: unknown) => (await apiClient.post('/aluminium/quotations/preview', data)).data,
+  saveQuotation: async (data: unknown, id?: number) => id
+    ? (await apiClient.patch(`/aluminium/quotations/${id}`, data)).data
+    : (await apiClient.post('/aluminium/quotations', data)).data,
+  convertQuotation: async (id: number) => (await apiClient.post(`/aluminium/quotations/${id}/convert`)).data,
   getWindowTypes: async () => (await apiClient.get("/aluminium/window-types")).data,
-  createWindowType: async (data: { name: string; description?: string }) => (await apiClient.post("/aluminium/window-types", data)).data,
-  updateWindowType: async (id: number, data: { name: string; description?: string }) => (await apiClient.patch(`/aluminium/window-types/${id}`, data)).data,
+  createWindowType: async (data: { name: string; description?: string; calculationConfig?: WindowCalculationConfig }) => (await apiClient.post("/aluminium/window-types", data)).data,
+  updateWindowType: async (id: number, data: { name: string; description?: string; calculationConfig?: WindowCalculationConfig }) => (await apiClient.patch(`/aluminium/window-types/${id}`, data)).data,
   deleteWindowType: async (id: number) => (await apiClient.delete(`/aluminium/window-types/${id}`)).data,
   getCompanies: async () => (await apiClient.get("/aluminium/companies")).data,
   getCompany: async (id: number) => (await apiClient.get(`/aluminium/companies/${id}`)).data,

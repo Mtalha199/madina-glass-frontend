@@ -1,12 +1,5 @@
-import type { Metadata } from "next";
-import React from "react";
-import AluminiumPageContent from "@/components/aluminium/AluminiumPageContent";
-
-export const metadata: Metadata = {
-  title: "Aluminium | Madina Glass And Aluminium",
-  description: "Manage aluminium stock, price list and invoices",
-};
+import { redirect } from "next/navigation";
 
 export default function AluminiumPage() {
-  return <AluminiumPageContent />;
+  redirect("/admin/aluminium/stock");
 }
