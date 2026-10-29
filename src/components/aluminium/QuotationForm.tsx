@@ -9,11 +9,13 @@ import { aluminiumApi, AluminiumStockEntry, AluminiumWindowType } from '@/lib/ap
 import { customersApi } from '@/lib/api/customer';
 import WindowDesignFields, { emptyDesign, WindowDesign } from './WindowDesignFields';
 import WindowCuttingResult from './WindowCuttingResult';
+import { getOuterAdjustment } from '@/lib/aluminium-cutting-rules';
 
 type MaterialLine = { stockEntryId: string; quantity: number };
 type QuotePayload = {
+  fulfillment?: { confirmedWithShortage: boolean; pendingStock: Array<{ profileName: string; missing: number }> };
   design?: WindowDesign;
-  cuttingPlan?: Array<{ profileName: string; stockEntryId: number | null; lengthInches: number; remainingInches: number; cuts: Array<{ role: string; lengthInches: number }> }>;
+  cuttingPlan?: Array<{ profileName: string; stockEntryId: number | null; lengthInches: number; remainingInches: number; shortageReason?: string; minimumPurchaseLengthInches?: number; cuts: Array<{ role: string; lengthInches: number; actualLengthInches?: number; billingLengthInches?: number }> }>;
   customerId: number; customerName: string; customerPhone: string; customerAddress: string;
   windowTypeId: number; width: number; height: number; dimensionUnit: string;
   discount: number; carriage: number; paidAmount: number; remarks: string;
@@ -72,7 +74,7 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     const customer = customers.find((row) => row.id === Number(form.customerId));
     return { ...form, customerId: form.customerId ? Number(form.customerId) : undefined, windowTypeId: Number(form.windowTypeId), invoiceType: 'CUSTOMER',
       customerName: customer?.name || form.customerName.trim(), customerPhone: customer?.phone || form.customerPhone.trim(), customerAddress: customer?.address || form.customerAddress.trim(),
-      ...(designMode ? { design, width: design.drawings[0].width, height: design.drawings[0].height, dimensionUnit: 'in' } : {}),
+      ...(designMode ? { design: { ...design, outerAdjustmentInches: design.outerAdjustmentInches ?? getOuterAdjustment(windowTypes.find((type) => type.id === Number(form.windowTypeId))?.calculationConfig) }, width: design.drawings[0].width, height: design.drawings[0].height, dimensionUnit: 'in' } : {}),
       items: lines.map((line) => ({ stockEntryId: Number(line.stockEntryId), quantity: line.quantity, type: '', length: '', rate: 0 })) };
   };
 
@@ -84,12 +86,13 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
       const result: QuotePayload = response?.data || response;
       setPreview(result);
       if (action === 'preview') return;
-      if (action === 'convert' && result.items.some((item) => item.shortage > 0)) throw new Error('Insufficient stock. Save a draft and add the missing stock before confirming the quotation.');
+      const hasShortage = result.items.some((item) => item.shortage > 0);
+      if (action === 'convert' && hasShortage && !window.confirm('Some aluminium pieces are not in stock. Continue with the full quotation value? Only available stock will be deducted; missing pieces will be marked for purchase.')) return;
       const savedResponse = await aluminiumApi.saveQuotation(data, savedId);
       const saved = savedResponse?.data || savedResponse;
       setSavedId(Number(saved.id));
       if (action === 'convert') {
-        const converted = await aluminiumApi.convertQuotation(Number(saved.id));
+        const converted = await aluminiumApi.convertQuotation(Number(saved.id), hasShortage);
         await onSaved(Number((converted?.data || converted).id));
       } else await onSaved();
       onClose();
@@ -98,7 +101,10 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     } finally { setBusy(false); }
   };
 
-  const change = (next: Partial<ReturnType<typeof defaults>>) => { setForm((current) => ({ ...current, ...next })); setPreview(null); };
+  const change = (next: Partial<ReturnType<typeof defaults>>) => {
+    if (next.windowTypeId !== undefined && next.windowTypeId !== form.windowTypeId) setDesign((current) => ({ ...current, outerAdjustmentInches: undefined, palaHeightAdjustmentInches: undefined, palaWidthAdjustmentInches: undefined }));
+    setForm((current) => ({ ...current, ...next })); setPreview(null);
+  };
   const selectOrTypeCustomer = (value: string) => {
     setCustomerQuery(value);
     const selected = customers.find((row) => customerLabel(row) === value);
@@ -134,7 +140,7 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
         </div>
         <div><Label>Remarks / Labour / Glass Details</Label><textarea className="w-full rounded-xl border bg-transparent p-3" value={form.remarks} onChange={(event) => change({ remarks: event.target.value })} /></div>
         {preview?.cuttingPlan && <WindowCuttingResult plan={preview.cuttingPlan} />}
-        {preview && <div className="rounded-xl border p-4"><h3 className="font-semibold">Material Estimate & Stock Usage</h3><div className="overflow-x-auto"><table className="mt-3 w-full text-sm"><thead><tr><th className="p-2 text-left">Profile</th><th>Piece Length</th><th>{preview.design ? 'Billed Qty' : 'Pieces'}</th><th>{preview.design ? 'Company Rate' : 'Rate / Piece'}</th><th>Amount</th><th>Shortage</th></tr></thead><tbody>{preview.items.map((item, index) => <tr key={index}><td className="p-2">{item.type} {item.thickness} {item.finish}</td><td className="text-center">{item.length}</td><td className="text-center">{item.quantity}</td><td className="text-center">{money(item.rate)}</td><td className="text-center">{money(item.value)}</td><td className={`text-center ${item.shortage ? 'text-red-600' : 'text-green-600'}`}>{item.shortage ? `${item.shortage} pieces` : 'Available'}</td></tr>)}</tbody></table></div><p className="mt-4">Materials: {money(preview.subtotal)} · Total: <strong>{money(preview.billValue)}</strong> · Balance: {money(preview.balance)}</p></div>}
+        {preview && <div className="rounded-xl border p-4"><h3 className="font-semibold">Material Estimate & Stock Usage</h3><div className="overflow-x-auto"><table className="mt-3 w-full text-sm"><thead><tr><th className="p-2 text-left">Profile</th><th>Piece Length</th><th>{preview.design ? 'Billed Feet' : 'Pieces'}</th><th>{preview.design ? 'Rate / Foot' : 'Rate / Piece'}</th><th>Amount</th><th>Shortage</th></tr></thead><tbody>{preview.items.map((item, index) => <tr key={index}><td className="p-2">{item.type} {item.thickness} {item.finish}</td><td className="text-center">{item.length}</td><td className="text-center">{item.quantity}</td><td className="text-center">{money(item.rate)}</td><td className="text-center">{money(item.value)}</td><td className={`text-center ${item.shortage ? 'text-red-600' : 'text-green-600'}`}>{item.shortage ? `${item.shortage} pieces` : 'Available'}</td></tr>)}</tbody></table></div><p className="mt-4">Materials: {money(preview.subtotal)} · Total: <strong>{money(preview.billValue)}</strong> · Balance: {money(preview.balance)}</p></div>}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex flex-wrap justify-end gap-3"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="button" variant="outline" onClick={() => void run('preview')}>Calculate Estimate</Button><Button type="button" variant="outline" onClick={() => void run('save')}>Save Draft</Button><Button type="button" onClick={() => void run('convert')}>{busy ? 'Processing...' : 'Confirm Quotation'}</Button></div>
       </fieldset>
