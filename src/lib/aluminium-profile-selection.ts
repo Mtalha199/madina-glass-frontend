@@ -12,3 +12,9 @@ export function profileNameOptions(items: AluminiumCompanyItem[]) {
   return [...names].map(([code, name]) => ({ code, name }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
+
+// Outer bottom (sill) sections used in the Pakistani market are the D-26
+// family (D-26, D-26A, D 26 Heavy...). Names come from uploaded company items,
+// so match on the normalised prefix rather than a fixed list.
+export const OUTER_BOTTOM_PREFIXES = ['d26'];
+export const isOuterBottomCode = (code: string) => OUTER_BOTTOM_PREFIXES.some((prefix) => code.startsWith(prefix));

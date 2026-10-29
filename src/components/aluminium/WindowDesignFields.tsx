@@ -6,7 +6,7 @@ import Input from '@/components/form/input/InputField';
 import Label from '@/components/form/Label';
 import Button from '@/components/ui/button/Button';
 import { getOuterAdjustment, getQuotationRules } from '@/lib/aluminium-cutting-rules';
-import { profileCode, profileNameOptions } from '@/lib/aluminium-profile-selection';
+import { isOuterBottomCode, profileCode, profileNameOptions } from '@/lib/aluminium-profile-selection';
 
 export const PROFILE_LABELS: Record<ProfileRole, string> = { outerLeft: 'Outer Left', outerRight: 'Outer Right', outerTop: 'Outer Top', outerBottom: 'Outer Bottom', outerWidth: 'Outer Width (legacy)', outerHeight: 'Outer Height (legacy)', palaTop: 'Pala Top', palaLeft: 'Pala Left', palaRight: 'Pala Right', palaBottom: 'Pala Bottom', pala23: 'Pala 23', pala28: 'Pala 28', divider: 'Divider', jali: 'Jali' };
 export type DrawingCode = 'two-pala' | 'fixed' | 'door';
@@ -123,6 +123,8 @@ export default function WindowDesignFields({ value, onChange, windowType }: { va
           const selectedProfile = items.find((item) => item.id === selectedId);
           const outer = role === 'outerBottom' || sharedOuter;
           const selectedCode = selectedProfile ? profileCode(selectedProfile.profileName) : differentSides ? '' : outerCodes[sharedOuter ? 'outerTop' : 'outerBottom'];
+          // Outer bottom lists only sill sections; keep a saved legacy choice visible.
+          const roleOuterOptions = role === 'outerBottom' ? outerOptions.filter((item) => isOuterBottomCode(item.code) || item.code === selectedCode) : outerOptions;
           const options = [...profiles].sort((a, b) => a.profileName.localeCompare(b.profileName, undefined, { numeric: true }));
           return <div key={role}>
           <Label>{label}</Label>
@@ -143,7 +145,7 @@ export default function WindowDesignFields({ value, onChange, windowType }: { va
             } : { ...value.profiles, [role]: id } });
           }}>
             <option value="">Choose profile for {label}</option>
-            {outer ? outerOptions.map((item) => <option key={item.code} value={item.code}>{item.name}</option>) : options.map((item) => <option key={item.id} value={item.id}>{item.profileName}</option>)}
+            {outer ? roleOuterOptions.map((item) => <option key={item.code} value={item.code}>{item.name}</option>) : options.map((item) => <option key={item.id} value={item.id}>{item.profileName}</option>)}
           </select>
           {outer && selectedCode && !outerOptions.some((item) => item.code === selectedCode) && !loading && <p className="mt-1 text-xs text-amber-700">{sharedOuter ? 'D27' : 'D26-A'} is not in this company&apos;s items. Select another profile.</p>}
           {outer && selectedCode && value.aluminiumColor && value.aluminiumGauge && !profiles.some((item) => profileCode(item.profileName) === selectedCode) && <p className="mt-1 text-xs text-amber-700">This profile is not available in the selected colour and gauge.</p>}
