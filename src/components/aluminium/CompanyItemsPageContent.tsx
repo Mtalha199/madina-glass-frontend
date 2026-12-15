@@ -130,9 +130,9 @@ function ItemModal({
   isOpen: boolean;
   item?: AluminiumCompanyItem | null;
   onClose: () => void;
-  onSubmit: (data: { profileName: string; thickness: string; type: string; amount: number }) => Promise<void>;
+  onSubmit: (data: { profileName: string; thickness: string; type: string; amount: number; barLengthFeet: number | null }) => Promise<void>;
 }) {
-  const [form, setForm] = useState({ profileName: "", thickness: "", type: "", amount: 0 });
+  const [form, setForm] = useState({ profileName: "", thickness: "", type: "", amount: 0, barLengthFeet: "" });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -142,6 +142,7 @@ function ItemModal({
       thickness: item?.thickness || "",
       type: item?.type || "",
       amount: Number(item?.amount || 0),
+      barLengthFeet: item?.barLengthFeet ? String(item.barLengthFeet) : "",
     });
   }, [item, isOpen]);
 
@@ -155,6 +156,7 @@ function ItemModal({
         thickness: form.thickness.trim(),
         type: form.type.trim(),
         amount: Number(form.amount || 0),
+        barLengthFeet: Number(form.barLengthFeet) > 0 ? Number(form.barLengthFeet) : null,
       });
       onClose();
     } finally {
@@ -183,6 +185,11 @@ function ItemModal({
             <div>
               <Label>Amount</Label>
               <Input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label>Bar Length (ft)</Label>
+              <Input type="number" min="1" max="60" step={0.5} value={form.barLengthFeet} placeholder="e.g. 18" onChange={(e) => setForm({ ...form, barLengthFeet: e.target.value })} />
+              <p className="mt-1 text-xs text-gray-500">Length of one full bar of this profile. Applies to every colour and gauge of {form.profileName.trim() || "this profile"}.</p>
             </div>
           </div>
           <div className="flex justify-end gap-3">
@@ -514,13 +521,13 @@ export default function CompanyItemsPageContent({ companyId }: { companyId: numb
     loadData();
   }, [companyId]);
 
-  const handleCreate = async (data: { profileName: string; thickness: string; type: string; amount: number }) => {
+  const handleCreate = async (data: { profileName: string; thickness: string; type: string; amount: number; barLengthFeet: number | null }) => {
     if (!Number.isFinite(companyId)) return;
     await aluminiumApi.createCompanyItem(companyId, data);
     await loadData();
   };
 
-  const handleUpdate = async (id: number, data: { profileName?: string; thickness?: string; type?: string; amount?: number }) => {
+  const handleUpdate = async (id: number, data: { profileName?: string; thickness?: string; type?: string; amount?: number; barLengthFeet?: number | null }) => {
     await aluminiumApi.updateCompanyItem(id, data);
     await loadData();
   };
@@ -617,13 +624,14 @@ export default function CompanyItemsPageContent({ companyId }: { companyId: numb
                 <th className="px-6 py-4">Thickness</th>
                 <th className="px-6 py-4">Type</th>
                 <th className="px-6 py-4">Amount</th>
+                <th className="px-6 py-4">Bar Length</th>
                 <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {visibleItems.length === 0 ? (
                 <tr>
-                  <td className="px-6 py-6 text-sm text-gray-500" colSpan={5}>
+                  <td className="px-6 py-6 text-sm text-gray-500" colSpan={6}>
                     {items.length === 0 ? "No items yet. Add one manually or import from PDF." : "No matching profiles. Try another profile name, thickness or finish."}
                   </td>
                 </tr>
@@ -634,6 +642,7 @@ export default function CompanyItemsPageContent({ companyId }: { companyId: numb
                     <td className="px-6 py-4 text-gray-500">{item.thickness}</td>
                     <td className="px-6 py-4 text-gray-500">{item.type}</td>
                     <td className="px-6 py-4 text-gray-500">{item.amount}</td>
+                    <td className="px-6 py-4 text-gray-500">{item.barLengthFeet ? `${item.barLengthFeet} ft` : "—"}</td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-3">
                         <button

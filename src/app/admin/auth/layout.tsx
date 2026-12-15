@@ -21,13 +21,14 @@ export default function AuthLayout({
               {/* <!-- ===== Common Grid Shape Start ===== --> */}
               <GridShape />
               <div className="flex flex-col items-center max-w-xs">
-                <Link href="/admin/dashboard" className="block mb-4">
+                <Link href="/admin/dashboard" className="mb-6 block rounded-2xl bg-white p-6 shadow-theme-lg">
                   <Image
-                    width={231}
-                    height={48}
+                    width={220}
+                    height={196}
                     draggable={false}
-                    src="/images/logo/logo4.jpeg"
-                    alt="Logo"
+                    src="/images/logo/madina-logo.png"
+                    alt="Madina Glass & Chawla Aluminium"
+                    priority
                   />
                 </Link>
                 <p className="text-center text-gray-400 dark:text-white/60">

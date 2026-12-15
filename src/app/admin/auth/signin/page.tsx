@@ -3,8 +3,8 @@ import RedirectIfAuthenticated from "@/components/auth/RedirectIfAuthenticated";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Sign In | BFZ Track",
-  description: "Sign in to your BFZ Track admin account",
+  title: "Sign In | Madina Glass & Chawla Aluminium",
+  description: "Sign in to Madina Glass & Chawla Aluminium",
 };
 
 export default function SignIn() {

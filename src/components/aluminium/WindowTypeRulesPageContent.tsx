@@ -44,7 +44,6 @@ export default function WindowTypeRulesPageContent({ typeId }: { typeId: number 
     event.preventDefault();
     if (!type || saving) return;
     setError(''); setSaved(false);
-    if (!Number.isFinite(config.standardBarInches) || config.standardBarInches <= 0) { setError('Enter the standard bar length in inches before saving.'); return; }
     setSaving(true);
     try {
       const response = await aluminiumApi.updateWindowTypeRules(typeId, config);
