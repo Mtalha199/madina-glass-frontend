@@ -9,8 +9,9 @@ import { PermissionsProvider } from '@/context/PermissionsContext';
 import PublicLayout from '@/components/layout/PublicLayout';
 
 export const metadata: Metadata = {
-  title: 'BFZ Track',
-  description: 'Advanced vehicle tracking and port clearance solutions',
+  title: 'Madina Glass & Chawla Aluminium',
+  description: 'Quotations, invoices, stock and customer accounts for Madina Glass & Chawla Aluminium',
+  icons: { icon: '/images/logo/madina-mark.png', apple: '/images/logo/madina-mark.png' },
 };
 
 const outfit = Outfit({

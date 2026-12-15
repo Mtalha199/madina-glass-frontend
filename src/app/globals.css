@@ -39,18 +39,19 @@
   --color-white: #ffffff;
   --color-black: #101828;
 
-  --color-brand-25: #FFF4EB;
-  --color-brand-50: #FFE9D6;
-  --color-brand-100: #FFD4B2;
-  --color-brand-200: #FFB88B;
-  --color-brand-300: #FF9859;
-  --color-brand-400: #FF7A2E;
-  --color-brand-500: #E97224; 
-  --color-brand-600: #D15F1A;
-  --color-brand-700: #B84F14;
-  --color-brand-800: #9E4110;
-  --color-brand-900: #84350D;
-  --color-brand-950: #542106;
+  /* Brand: Madina logo navy (#064274). The logo red is used only in the logo itself. */
+  --color-brand-25: #F2F6FB;
+  --color-brand-50: #E6EEF7;
+  --color-brand-100: #C9DAEE;
+  --color-brand-200: #9DBCE0;
+  --color-brand-300: #8AB0DD;
+  --color-brand-400: #5A90CF;
+  --color-brand-500: #0B4F8A;
+  --color-brand-600: #083F70;
+  --color-brand-700: #06325A;
+  --color-brand-800: #052747;
+  --color-brand-900: #041D36;
+  --color-brand-950: #021325;
 
   --color-blue-light-25: #f5fbff;
   --color-blue-light-50: #f0f9ff;
@@ -459,13 +460,12 @@ span.flatpickr-weekday,
 .flatpickr-day.selected.nextMonthDay,
 .flatpickr-day.startRange.nextMonthDay,
 .flatpickr-day.endRange.nextMonthDay {
-  background: #E97224;
   @apply !border-brand-500 !bg-brand-500 hover:!border-brand-50 hover:!bg-brand-500;
 }
 .flatpickr-day.selected.startRange + .endRange:not(:nth-child(7n + 1)),
 .flatpickr-day.startRange.startRange + .endRange:not(:nth-child(7n + 1)),
 .flatpickr-day.endRange.startRange + .endRange:not(:nth-child(7n + 1)) {
-  box-shadow: -10px 0 0 #E97224;
+  box-shadow: -10px 0 0 var(--color-brand-500);
 }
 
 .flatpickr-months .flatpickr-prev-month svg,
@@ -746,4 +746,37 @@ span.flatpickr-weekday,
 /* Hide Leaflet attribution control */
 .leaflet-control-attribution {
   display: none !important;
+}
+
+/* Quotation / invoice sheets: print only the sheet (see documentExport.ts). */
+#doc-print-root {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  body.printing-doc > *:not(#doc-print-root) {
+    display: none !important;
+  }
+  body.printing-doc #doc-print-root {
+    display: block !important;
+  }
+  #doc-print-root .doc-sheet {
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+  #doc-print-root * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #doc-print-root tr,
+  #doc-print-root [data-pdf-block] {
+    break-inside: avoid;
+  }
 }
