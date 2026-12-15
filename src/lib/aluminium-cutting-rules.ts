@@ -10,6 +10,8 @@ export function applyConfirmedCuttingRules(config: WindowCalculationConfig): Win
   const rules = config.rules.filter((rule) => {
     if (config.outerAdjustmentInches !== undefined && rule.role.startsWith('outer')) return false;
     if (rule.drawing !== 'two-pala') return true;
+    // Two-pala jali comes from "With Jali" at pala size (mirrors backend).
+    if (rule.role === 'jali') return false;
     if (config.palaHeightAdjustmentInches !== undefined && ['palaLeft', 'palaRight'].includes(rule.role)) return false;
     if (config.palaWidthAdjustmentInches !== undefined && ['palaTop', 'palaBottom'].includes(rule.role)) return false;
     return true;
@@ -23,7 +25,9 @@ export function applyConfirmedCuttingRules(config: WindowCalculationConfig): Win
 
 export function addConfirmedSlidingRules(config: WindowCalculationConfig): WindowCalculationConfig {
   const existing = config.rules.filter((rule) => rule.drawing !== 'two-pala' || CONFIRMED_CUT_ALLOWANCES[rule.role] === undefined);
-  return applyConfirmedCuttingRules({ ...config, outerAdjustmentInches: 3, palaHeightAdjustmentInches: 0, palaWidthAdjustmentInches: -0.8, rules: [...existing,
+  // Shop worker's two-pala rule: outer +3, pala height - 1.6,
+  // pala width (width - 6.1) / 2 = width / 2 - 3.05.
+  return applyConfirmedCuttingRules({ ...config, outerAdjustmentInches: 3, palaHeightAdjustmentInches: -1.6, palaWidthAdjustmentInches: -3.05, rules: [...existing,
     { drawing: 'two-pala', role: 'outerLeft', axis: 'height', multiplier: 1, offset: 3, pieces: 1 },
     { drawing: 'two-pala', role: 'outerRight', axis: 'height', multiplier: 1, offset: 3, pieces: 1 },
     { drawing: 'two-pala', role: 'outerTop', axis: 'width', multiplier: 1, offset: 3, pieces: 1 },

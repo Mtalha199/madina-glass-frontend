@@ -1,10 +1,27 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
 import { Modal } from "../ui/modal";
-import Button from "../ui/button/Button";
 import { Loader } from "lucide-react";
 import { invoicesApi } from "@/lib/api/invoice";
+import {
+  DocBlock, DocSectionTitle, DocTotals, DocumentFooter, DocumentHeader, DocumentModal, DocumentSheet,
+  docMoney, docNum, docTable, docTd, docTh, type DocCopy,
+} from "../documents/DocumentKit";
+import { downloadSheetPdf, printSheet } from "../documents/documentExport";
+
+/**
+ * Glass invoice, three copies:
+ *  - Quotation:        every piece with size, sqft, rate and amount.
+ *  - Customer Invoice: sizes and quantities, and the total amount only.
+ *  - Labour Copy:      sizes and quantities for cutting/fitting, no amounts.
+ */
+type Copy = "QUOTATION" | "CUSTOMER" | "LABOUR";
+const COPIES: Record<Copy, DocCopy> = {
+  QUOTATION: { id: "QUOTATION", label: "Quotation", hint: "Sizes with sqft, rates and the full price" },
+  CUSTOMER: { id: "CUSTOMER", label: "Customer Invoice", hint: "Sizes and total amount only" },
+  LABOUR: { id: "LABOUR", label: "Labour Copy", hint: "Sizes and quantities, no amounts" },
+};
+const SHEET_ID = "glass-invoice-sheet";
 
 export default function ViewInvoiceModal({
   isOpen,
@@ -15,10 +32,12 @@ export default function ViewInvoiceModal({
   downloadRequest,
   onDownloadRequestHandled,
 }: any) {
-  const normalizePrintMode = (mode: string | null | undefined): "CUSTOMER" | "LABOUR" =>
-    String(mode || "").toUpperCase() === "LABOR" || String(mode || "").toUpperCase() === "LABOUR"
-      ? "LABOUR"
-      : "CUSTOMER";
+  const normalizeCopy = (mode: string | null | undefined): Copy => {
+    const value = String(mode || "").toUpperCase();
+    if (value === "LABOR" || value === "LABOUR") return "LABOUR";
+    if (value === "QUOTATION") return "QUOTATION";
+    return "CUSTOMER";
+  };
 
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -27,6 +46,7 @@ export default function ViewInvoiceModal({
   const [ledgerRows, setLedgerRows] = useState<any[]>([]);
   const [ledgerCustomer, setLedgerCustomer] = useState<any>(null);
   const [savingPayment, setSavingPayment] = useState(false);
+  const [showLedger, setShowLedger] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
     amount: "",
     method: "CASH",
@@ -34,12 +54,9 @@ export default function ViewInvoiceModal({
     reference: "",
     notes: "",
   });
-  const [printMode, setPrintMode] = useState<"CUSTOMER" | "LABOUR">("CUSTOMER");
-  const [labourModeLocked, setLabourModeLocked] = useState(false);
-  const [showPrintOptions, setShowPrintOptions] = useState(false);
+  const [copy, setCopy] = useState<Copy>("CUSTOMER");
   const [handledPrintRequestKey, setHandledPrintRequestKey] = useState<number | null>(null);
   const [handledDownloadRequestKey, setHandledDownloadRequestKey] = useState<number | null>(null);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const loadInvoice = async () => {
     if (!invoiceId) return;
@@ -54,21 +71,11 @@ export default function ViewInvoiceModal({
     }
   }, [isOpen, invoiceId]);
 
+  // Open on the copy the list asked for (Print / Download from the menu).
   useEffect(() => {
     if (!isOpen) return;
-    setPrintMode("CUSTOMER");
-    setLabourModeLocked(false);
-    setShowPrintOptions(false);
-  }, [isOpen, invoiceId]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const requestedMode = normalizePrintMode(printRequest?.mode || downloadRequest?.mode);
-    if (requestedMode === "LABOUR") {
-      setPrintMode("LABOUR");
-      setLabourModeLocked(true);
-    }
-  }, [isOpen, printRequest?.key, downloadRequest?.key]);
+    setCopy(normalizeCopy(printRequest?.mode || downloadRequest?.mode));
+  }, [isOpen, invoiceId, printRequest?.key, downloadRequest?.key]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,7 +106,6 @@ export default function ViewInvoiceModal({
       .finally(() => setLedgerLoading(false));
   }, [isOpen, invoice?.customerId, invoice?.customer?.id]);
 
-  const isLabourView = labourModeLocked || printMode === "LABOUR";
   const defaultPaymentTarget = invoice?.customerType === "CUSTOMER" ? "__OVERALL__" : "__CURRENT__";
 
   useEffect(() => {
@@ -115,47 +121,22 @@ export default function ViewInvoiceModal({
     if (thickness && shade) return `${thickness} ${shade}`;
     if (thickness) return thickness;
     if (shade) return shade;
-    return name || "UNSPECIFIED";
+    return name || "Glass";
   };
 
-  const groupedRows = useMemo(() => {
-    const groups = new Map<
-      string,
-      { items: Array<{ item: any; index: number }>; qty: number; sqft: number }
-    >();
-
+  // Pieces grouped by glass (e.g. "5mm Clear"), in the order they were entered.
+  const groups = useMemo(() => {
+    const map = new Map<string, { items: any[]; qty: number; sqft: number; value: number }>();
     (invoice?.items || []).forEach((item: any, index: number) => {
       const key = getItemGroupKey(item);
-      if (!groups.has(key)) {
-        groups.set(key, { items: [], qty: 0, sqft: 0 });
-      }
-      const current = groups.get(key)!;
-      current.items.push({ item, index });
-      current.qty += Number(item?.qtyPcs || 0);
-      current.sqft += Number(item?.totalSqft || 0);
+      if (!map.has(key)) map.set(key, { items: [], qty: 0, sqft: 0, value: 0 });
+      const group = map.get(key)!;
+      group.items.push({ ...item, __no: item.SerialNum || index + 1 });
+      group.qty += Number(item?.qtyPcs || 0);
+      group.sqft += Number(item?.totalSqft || 0);
+      group.value += Number(item?.value || 0);
     });
-
-    const rows: Array<{
-      type: "group" | "item" | "summary";
-      key: string;
-      item?: any;
-      index?: number;
-      qty?: number;
-      sqft?: number;
-    }> = [];
-
-    groups.forEach((value, key) => {
-      rows.push({ type: "group", key });
-      value.items.forEach(({ item, index }) => rows.push({ type: "item", key, item, index }));
-      rows.push({
-        type: "summary",
-        key,
-        qty: value.qty,
-        sqft: Number(value.sqft.toFixed(2)),
-      });
-    });
-
-    return rows;
+    return Array.from(map.entries()).map(([key, value]) => ({ key, ...value, sqft: Number(value.sqft.toFixed(2)) }));
   }, [invoice?.items]);
 
   const totals = useMemo(() => {
@@ -166,266 +147,32 @@ export default function ViewInvoiceModal({
     };
   }, [invoice?.items]);
 
-  const subTotal = useMemo(() => {
-    if (!invoice?.items) return 0;
-    return invoice.items.reduce((acc: number, item: any) => acc + Number(item.value || 0), 0);
-  }, [invoice]);
-
+  const subTotal = useMemo(() => (invoice?.items || []).reduce((acc: number, item: any) => acc + Number(item.value || 0), 0), [invoice]);
   const discountPercent = useMemo(() => {
-    if (isLabourView) return 0;
     if (invoice?.discountPercent !== undefined && invoice?.discountPercent !== null) return Number(invoice.discountPercent) || 0;
     if (!subTotal) return 0;
     return Number((((Number(invoice?.discount || 0) / subTotal) * 100) || 0).toFixed(2));
-  }, [invoice, subTotal, isLabourView]);
+  }, [invoice, subTotal]);
 
   const billValue = Number(invoice?.billValue || 0);
   const paidAmount = Number(invoice?.paidAmount || 0);
-  const net = Number((billValue - paidAmount).toFixed(2)); // +ve means customer owes, -ve means customer in plus
-  const shouldTightenPrint = (invoice?.items?.length || 0) > 10 || String(invoice?.remarks || "").length > 180;
-  const tableColSpan = isLabourView ? 4 : 8;
-  const groupSummaryLabelColSpan = isLabourView ? 3 : 4;
-  const labourEntries = useMemo(
-    () => (invoice?.items || []).map((item: any, idx: number) => ({ ...item, __idx: idx + 1 })),
-    [invoice?.items]
-  );
-  const labourGroups = useMemo(() => {
-    const groups = new Map<string, { items: any[]; totalQty: number }>();
-    labourEntries.forEach((item: any) => {
-      const key = getItemGroupKey(item);
-      if (!groups.has(key)) {
-        groups.set(key, { items: [], totalQty: 0 });
-      }
-      const group = groups.get(key)!;
-      group.items.push(item);
-      group.totalQty += Number(item.qtyPcs || 0);
-    });
+  const net = Number((billValue - paidAmount).toFixed(2)); // +ve: customer owes, -ve: customer in plus
+  const number = invoice?.invoiceNumber || `INV-${invoice?.id || ""}`;
+  const fileName = (c: string) => `${number}-${c === "QUOTATION" ? "Quotation" : c === "CUSTOMER" ? "Invoice" : "Labour"}`;
 
-    return Array.from(groups.entries()).map(([key, value]) => {
-      return {
-        key,
-        items: value.items,
-        totalQty: value.totalQty,
-      };
-    });
-  }, [labourEntries]);
-
-  const removeLabourSqftSummary = (root: ParentNode) => {
-    root.querySelectorAll(".invoice-total-sqft").forEach((el) => el.remove());
-
-    root.querySelectorAll("span").forEach((el) => {
-      const label = (el.textContent || "").trim().toLowerCase();
-      if (!(label.includes("sqft") || label.includes("square"))) return;
-      const card = el.closest("div.rounded-lg");
-      if (card) {
-        card.remove();
-        return;
-      }
-      const parent = el.parentElement;
-      if (parent) parent.remove();
-    });
-  };
-
-  const handlePrint = (mode: "CUSTOMER" | "LABOUR") => {
-    const resolvedMode = normalizePrintMode(mode);
-    flushSync(() => {
-      setPrintMode(resolvedMode);
-      setLabourModeLocked(resolvedMode === "LABOUR");
-    });
-    setShowPrintOptions(false);
-    const cleanupPrintDom = () => {
-      document.body.classList.remove("printing-invoice");
-      const node = document.getElementById("invoice-print-root");
-      if (node) node.remove();
-    };
-
-    setTimeout(() => {
-      const invoiceNode = document.getElementById("printable-invoice");
-      if (!invoiceNode) return;
-
-      const existingNode = document.getElementById("invoice-print-root");
-      if (existingNode) existingNode.remove();
-
-      const printRoot = document.createElement("div");
-      printRoot.id = "invoice-print-root";
-      printRoot.style.display = "none";
-      printRoot.innerHTML = invoiceNode.outerHTML;
-      if (resolvedMode === "LABOUR") {
-        removeLabourSqftSummary(printRoot);
-      }
-      document.body.appendChild(printRoot);
-
-      document.body.classList.add("printing-invoice");
-      window.addEventListener("afterprint", cleanupPrintDom, { once: true });
-      window.print();
-      // Safety cleanup for browsers that skip afterprint.
-      setTimeout(cleanupPrintDom, 1200);
-    }, 120);
-  };
-
-  const handleDownloadPdf = async (mode: "CUSTOMER" | "LABOUR") => {
-    if (downloadingPdf) return;
-    setDownloadingPdf(true);
-    try {
-      const resolvedMode = normalizePrintMode(mode);
-      flushSync(() => {
-        setPrintMode(resolvedMode);
-        setLabourModeLocked(resolvedMode === "LABOUR");
-      });
-      const invoiceNode = document.getElementById("printable-invoice");
-      if (!invoiceNode) return;
-      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-        import("html2canvas"),
-        import("jspdf"),
-      ]);
-
-      const cloneId = "pdf-capture-invoice";
-      const existing = document.getElementById(cloneId);
-      if (existing) existing.remove();
-      const clone = invoiceNode.cloneNode(true) as HTMLElement;
-      clone.id = cloneId;
-      clone.style.position = "fixed";
-      clone.style.left = "-10000px";
-      clone.style.top = "0";
-      clone.style.width = "794px";
-      clone.style.maxWidth = "794px";
-      clone.style.padding = "24px";
-      clone.style.background = "#ffffff";
-      clone.style.borderRadius = "0";
-      clone.style.boxShadow = "none";
-      clone.style.overflow = "visible";
-      const style = document.createElement("style");
-      style.textContent = `
-        #${cloneId}, #${cloneId} * {
-          color: #111827 !important;
-          background-color: #ffffff !important;
-          background-image: none !important;
-          border-color: #e5e7eb !important;
-          box-shadow: none !important;
-          text-shadow: none !important;
-          filter: none !important;
-          line-height: 1.5 !important;
-        }
-        #${cloneId} h1,
-        #${cloneId} h2,
-        #${cloneId} h3,
-        #${cloneId} h4,
-        #${cloneId} p,
-        #${cloneId} span,
-        #${cloneId} td,
-        #${cloneId} th {
-          padding-top: 3px !important;
-          padding-bottom: 4px !important;
-        }
-        #${cloneId} .print-title {
-          line-height: 1.25 !important;
-          padding-top: 6px !important;
-          padding-bottom: 6px !important;
-          display: block !important;
-        }
-        #${cloneId} .print-subtitle {
-          display: block !important;
-          margin-top: 4px !important;
-        }
-        #${cloneId} .print-meta p,
-        #${cloneId} .print-meta h4,
-        #${cloneId} .print-remarks p {
-          display: block !important;
-        }
-        #${cloneId} .print-compact {
-          overflow: visible !important;
-          border-radius: 0 !important;
-        }
-        #${cloneId} .print-compact th,
-        #${cloneId} .print-compact td {
-          padding-top: 6px !important;
-          padding-bottom: 6px !important;
-          line-height: 1.45 !important;
-        }
-      `;
-      clone.prepend(style);
-      clone.querySelectorAll(".print\\:hidden, .invoice-actions").forEach((el) => el.remove());
-      if (resolvedMode === "LABOUR") {
-        removeLabourSqftSummary(clone);
-      }
-      document.body.appendChild(clone);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-
-      const rect = clone.getBoundingClientRect();
-      const captureWidth = Math.ceil(clone.scrollWidth || rect.width);
-      const captureHeight = Math.ceil(clone.scrollHeight || rect.height);
-      const renderScale = resolvedMode === "LABOUR" ? 1.28 : 1.22;
-      const jpegQuality = resolvedMode === "LABOUR" ? 0.72 : 0.7;
-      const canvas = await html2canvas(clone, {
-        scale: renderScale,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        width: captureWidth,
-        height: captureHeight,
-        windowWidth: captureWidth,
-        windowHeight: captureHeight,
-        scrollX: -window.scrollX,
-        scrollY: -window.scrollY,
-      });
-      clone.remove();
-      const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-
-      const longLabour = resolvedMode === "LABOUR" && (invoice?.items?.length || 0) > 44;
-      if (longLabour) {
-        const scale = canvas.width / pageWidth;
-        const pageHeightPx = Math.floor(pageHeight * scale);
-        const overlap = 16;
-        let y = 0;
-        let pageIndex = 0;
-        while (y < canvas.height) {
-          const sliceHeight = Math.min(pageHeightPx, canvas.height - y);
-          if (sliceHeight <= 0) break;
-          const pageCanvas = document.createElement("canvas");
-          pageCanvas.width = canvas.width;
-          pageCanvas.height = sliceHeight;
-          const ctx = pageCanvas.getContext("2d");
-          if (ctx) {
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-            ctx.drawImage(canvas, 0, -y);
-          }
-          const imgData = pageCanvas.toDataURL("image/jpeg", jpegQuality);
-          if (pageIndex > 0) pdf.addPage();
-          pdf.setFillColor(255, 255, 255);
-          pdf.rect(0, 0, pageWidth, pageHeight, "F");
-          pdf.addImage(imgData, "JPEG", 0, 0, pageWidth, sliceHeight / scale, undefined, "FAST");
-          pageIndex += 1;
-          const nextY = y + sliceHeight;
-          if (nextY >= canvas.height) break;
-          y = Math.max(0, nextY - overlap);
-        }
-      } else {
-        // Keep compact labour/customer exports on one page when content is moderate.
-        const ratio = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
-        const renderWidth = canvas.width * ratio;
-        const renderHeight = canvas.height * ratio;
-        const x = (pageWidth - renderWidth) / 2;
-        const y = 0;
-        pdf.setFillColor(255, 255, 255);
-        pdf.rect(0, 0, pageWidth, pageHeight, "F");
-        pdf.addImage(canvas.toDataURL("image/jpeg", jpegQuality), "JPEG", x, y, renderWidth, renderHeight, undefined, "FAST");
-      }
-
-      const safeNumber = invoice?.invoiceNumber || `INV-${invoice?.id || ""}`;
-      const suffix = resolvedMode === "LABOUR" ? "-LABOUR" : "-CUSTOMER";
-      pdf.save(`${safeNumber}${suffix}.pdf`);
-    } finally {
-      setDownloadingPdf(false);
-    }
+  // Print / download requests from the invoice list: wait for the sheet.
+  const runOnSheet = (action: (node: HTMLElement) => void | Promise<void>) => {
+    setTimeout(async () => {
+      const node = document.getElementById(SHEET_ID);
+      if (node) await action(node);
+    }, 200);
   };
 
   useEffect(() => {
     if (!isOpen || !invoice || !printRequest?.key) return;
     if (handledPrintRequestKey === printRequest.key) return;
-
     setHandledPrintRequestKey(printRequest.key);
-    handlePrint(printRequest.mode || "CUSTOMER");
+    runOnSheet((node) => printSheet(node));
     onPrintRequestHandled?.();
   }, [isOpen, invoice, printRequest, handledPrintRequestKey, onPrintRequestHandled]);
 
@@ -433,7 +180,8 @@ export default function ViewInvoiceModal({
     if (!isOpen || !invoice || !downloadRequest?.key) return;
     if (handledDownloadRequestKey === downloadRequest.key) return;
     setHandledDownloadRequestKey(downloadRequest.key);
-    handleDownloadPdf(downloadRequest.mode || "CUSTOMER");
+    const requested = normalizeCopy(downloadRequest.mode);
+    runOnSheet((node) => downloadSheetPdf(node, fileName(requested)));
     onDownloadRequestHandled?.();
   }, [isOpen, invoice, downloadRequest, handledDownloadRequestKey, onDownloadRequestHandled]);
 
@@ -489,248 +237,48 @@ export default function ViewInvoiceModal({
 
   if (!invoice) return null;
 
+  const customer = invoice.customer || {};
+  const team = [["Cutter", invoice.cutterName], ["Fitter", invoice.fitterName], ["Driver", invoice.driverName]].filter(([, name]) => name) as string[][];
+  const priced = copy === "QUOTATION";
+  const columns = priced ? 8 : 4;
+  const inch = (value: any) => `${value}"`;
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-[980px] m-4 max-h-[95vh] overflow-y-auto">
-      <style>{`
-        @media print {
-          @page { size: auto; margin: 5mm; }
-          html, body {
-            overflow: visible !important;
-            background: #fff !important;
-          }
-          #printable-invoice,
-          #printable-invoice * {
-            color: #000000 !important;
-          }
-          /* Hide all app content first to avoid printing list/sidebar pages */
-          body.printing-invoice > * {
-            display: none !important;
-          }
-          body.printing-invoice #invoice-print-root {
-            display: block !important;
-          }
-          body.printing-invoice #invoice-print-root #printable-invoice {
-            position: static !important;
-            display: block !important;
-            width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: #fff !important;
-            border-radius: 0 !important;
-          }
-          body.printing-invoice #invoice-print-root #printable-invoice,
-          body.printing-invoice #invoice-print-root #printable-invoice * {
-            visibility: visible !important;
-          }
-          /* Force high-contrast print text */
-          body.printing-invoice #invoice-print-root #printable-invoice,
-          body.printing-invoice #invoice-print-root #printable-invoice * {
-            color: #000 !important;
-            text-shadow: none !important;
-            -webkit-text-fill-color: #000 !important;
-            print-color-adjust: exact !important;
-            -webkit-print-color-adjust: exact !important;
-          }
-          .print-sheet { padding: 0 !important; background: #fff !important; border-radius: 0 !important; }
-          #printable-invoice { font-size: 11px !important; line-height: 1.2 !important; }
-          .print-compact { width: 100%; border-collapse: collapse; table-layout: auto; }
-          .print-compact th, .print-compact td { padding: 4px 6px !important; font-size: 9.75px !important; line-height: 1.12 !important; }
-          .print-compact tbody tr { break-inside: avoid; page-break-inside: avoid; }
-          .print-title { font-size: 21px !important; line-height: 1.15 !important; }
-          .print-header { padding-bottom: 8px !important; }
-          .print-meta { margin-top: 8px !important; margin-bottom: 8px !important; gap: 10px !important; }
-          .print-summary-cards { margin-bottom: 8px !important; gap: 6px !important; }
-          .print-remarks p { font-size: 9px !important; line-height: 1.1 !important; max-height: 44px; overflow: hidden; }
-          .print-avoid-break { break-inside: avoid; page-break-inside: avoid; }
-          .print-no-wrap { white-space: nowrap !important; }
-          .print\\:hidden { display: none !important; }
-          .totals-remarks { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important; align-items: start !important; }
-          .invoice-signoff { margin-top: 12px !important; padding-top: 8px !important; break-inside: avoid !important; page-break-inside: avoid !important; }
-          .invoice-signoff-label { margin-bottom: 22px !important; font-size: 9px !important; }
-          .invoice-stamp-box { height: 44px !important; }
-
-          /* Dense print mode for long invoices: reduce visual chrome to keep first page packed */
-          #printable-invoice.print-fit-tight .print-title { font-size: 18px !important; }
-          #printable-invoice.print-fit-tight .print-header { padding-bottom: 6px !important; }
-          #printable-invoice.print-fit-tight .print-meta { margin-top: 6px !important; margin-bottom: 6px !important; gap: 8px !important; }
-          #printable-invoice.print-fit-tight .print-summary-cards { display: none !important; }
-          #printable-invoice.print-fit-tight .print-compact th,
-          #printable-invoice.print-fit-tight .print-compact td { padding: 3px 5px !important; font-size: 9px !important; line-height: 1.05 !important; }
-          #printable-invoice.print-fit-tight .totals-remarks { gap: 8px !important; }
-          #printable-invoice.print-fit-tight .print-remarks p { max-height: 34px; }
-          #printable-invoice.print-fit-tight .invoice-signoff { margin-top: 8px !important; padding-top: 6px !important; }
-          #printable-invoice.print-fit-tight .invoice-signoff-label { margin-bottom: 16px !important; font-size: 8.5px !important; }
-          #printable-invoice.print-fit-tight .invoice-stamp-box { height: 36px !important; }
-
-          /* Labour print mode: compact two-column layout to save space */
-          #printable-invoice.print-labour-large { font-size: 10.5px !important; line-height: 1.15 !important; }
-          #printable-invoice.print-labour-large .print-title { font-size: 20px !important; line-height: 1.1 !important; }
-          #printable-invoice.print-labour-large h2 { font-size: 17px !important; }
-          #printable-invoice.print-labour-large .print-meta { margin: 6px 0 !important; gap: 8px !important; }
-          #printable-invoice.print-labour-large .print-meta p,
-          #printable-invoice.print-labour-large .print-meta h4 { font-size: 10px !important; }
-          #printable-invoice.print-labour-large .print-meta .font-bold,
-          #printable-invoice.print-labour-large .print-meta .font-medium { font-size: 11px !important; }
-          #printable-invoice.print-labour-large .labour-groups-layout {
-            display: grid !important;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
-            gap: 8px !important;
-            align-items: start !important;
-          }
-          #printable-invoice.print-labour-large .labour-group-box {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-            margin-bottom: 5px !important;
-            border: 2px solid #111 !important;
-            border-radius: 0 !important;
-            background: #fff !important;
-            box-shadow: none !important;
-            display: flex !important;
-            flex-direction: column !important;
-            width: 100% !important;
-            max-width: 100% !important;
-          }
-          #printable-invoice.print-labour-large .labour-group-title {
-            font-size: 11.8px !important;
-            line-height: 1.1 !important;
-            padding: 5px 8px !important;
-            border-bottom: 2px solid #111 !important;
-            background: #f4f4f4 !important;
-            font-weight: 700 !important;
-            letter-spacing: 0.03em !important;
-            color: #000 !important;
-          }
-          #printable-invoice.print-labour-large .labour-group-total {
-            font-size: 11.3px !important;
-            padding: 4px 8px !important;
-            border-top: 2px solid #111 !important;
-            background: #fafafa !important;
-            color: #000 !important;
-          }
-          #printable-invoice.print-labour-large .labour-group-grid {
-            padding: 4px !important;
-            width: 100% !important;
-            max-width: 100% !important;
-          }
-          #printable-invoice.print-labour-large .labour-table-wrap {
-            border: 2px solid #111 !important;
-            border-radius: 0 !important;
-            overflow: hidden !important;
-            width: 100% !important;
-            max-width: 100% !important;
-          }
-          #printable-invoice.print-labour-large .labour-two-col-table th,
-          #printable-invoice.print-labour-large .labour-two-col-table td {
-            font-size: 12.6px !important;
-            line-height: 1.08 !important;
-            padding: 3px 4px !important;
-            border: 1px solid #111 !important;
-            color: #000 !important;
-          }
-          #printable-invoice.print-labour-large .labour-two-col-table {
-            border-collapse: collapse !important;
-            border-spacing: 0 !important;
-            border: none !important;
-            border-radius: 0 !important;
-          }
-          #printable-invoice.print-labour-large .labour-two-col-table thead tr {
-            background: #fff !important;
-          }
-          #printable-invoice.print-labour-large .labour-two-col-table th {
-            font-weight: 800 !important;
-            font-size: 11.3px !important;
-            text-transform: uppercase !important;
-            color: #000 !important;
-          }
-          #printable-invoice.print-labour-large .labour-two-col-table tbody tr {
-            background: #fff !important;
-          }
-          #printable-invoice.print-labour-large .invoice-total-sqft { display: none !important; }
-        }
-      `}</style>
-      <div
-        className={`print-sheet p-8 bg-gradient-to-br from-white via-slate-50 to-white dark:from-gray-900 dark:via-gray-900 dark:to-gray-950 rounded-3xl ${shouldTightenPrint ? "print-fit-tight" : ""} ${isLabourView ? "print-labour-large" : ""}`}
-        id="printable-invoice"
-      >
-        <div className="rounded-2xl border border-slate-200 dark:border-gray-800 p-6 bg-white/90 dark:bg-gray-900/80 shadow-sm">
-          <div className="print-avoid-break print-header flex justify-between items-start border-b pb-6 border-gray-100 dark:border-gray-800">
-            <div className="flex items-start gap-3">
-              <div>
-                <h1 className="print-title text-3xl font-black tracking-tight text-brand-500 uppercase">Madina Glass</h1>
-                <p className="text-sm text-gray-500">Aluminium & Glass Works Specialist</p>
-                <div className="mt-2 space-y-0.5 text-sm text-gray-600 dark:text-gray-300">
-                  <p className="font-medium">Phone: 03240744007</p>
-                  <p>Address: Phalia Road, Near Total Petrol Pump, Mandi Bahauddin</p>
-                </div>
+    <DocumentModal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Glass Invoice"
+      subtitle={`${customer.name || "Customer"} · ${number}`}
+      copies={[COPIES.QUOTATION, COPIES.CUSTOMER, COPIES.LABOUR]}
+      copy={copy}
+      onCopyChange={(c) => setCopy(c as Copy)}
+      fileName={fileName}
+      sheetId={SHEET_ID}
+      sidePanel={
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ["Bill", docMoney(billValue)],
+              ["Paid", docMoney(paidAmount)],
+              [net > 0 ? "Balance due" : net < 0 ? "Customer in plus" : "Balance", docMoney(Math.abs(net))],
+              ["Pieces · Sqft", `${totals.qty.toLocaleString()} · ${totals.sqft.toLocaleString()}`],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-xl bg-gray-50 px-4 py-3 dark:bg-white/5">
+                <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
+                <p className="mt-0.5 font-semibold text-gray-900 dark:text-white">{value}</p>
               </div>
-              <span className="inline-block mt-3 px-3 py-1 rounded-full text-xs font-bold bg-brand-50 text-brand-600 dark:bg-brand-500/20 dark:text-brand-300 print:hidden">
-                {printMode} INVOICE VIEW
-              </span>
-            </div>
-            <div className="text-right">
-              <h2 className="text-xl font-bold text-gray-800 dark:text-white">{invoice.invoiceNumber}</h2>
-              <p className="text-sm text-gray-500">{new Date(invoice.createdAt).toLocaleDateString()}</p>
-              {!isLabourView && (
-                <span
-                  className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-bold ${
-                    net > 0 ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"
-                  }`}
-                >
-                  {net > 0 ? "DUE" : net < 0 ? "CUSTOMER IN PLUS" : "SETTLED"}
-                </span>
-              )}
-            </div>
+            ))}
           </div>
-
-          <div className={`print-avoid-break print-meta ${isLabourView ? "grid grid-cols-1" : "grid grid-cols-2"} gap-8 my-8 text-sm`}>
-            <div>
-              {!isLabourView && <h4 className="text-gray-400 uppercase font-semibold text-xs mb-2">Bill To:</h4>}
-              <p className="font-bold text-lg">{invoice.customer?.name}</p>
-              {!isLabourView && <p className="text-gray-600">{invoice.customer?.phone}</p>}
-              {!isLabourView && <p className="text-gray-600">Customer ID: {invoice.customerId || invoice.customer?.id || "—"}</p>}
-              {!isLabourView && <p className="text-gray-600 italic">{invoice.address || "No delivery address"}</p>}
-            </div>
-            <div className="grid grid-cols-2 gap-4 bg-gray-50 dark:bg-white/5 p-4 rounded-2xl">
-              <div>
-                <p className="text-gray-400 text-xs">Cutter</p>
-                <p className="font-medium">{invoice.cutterName || "—"}</p>
-              </div>
-              <div>
-                <p className="text-gray-400 text-xs">Driver</p>
-                <p className="font-medium">{invoice.driverName || "—"}</p>
-              </div>
-              <div>
-                <p className="text-gray-400 text-xs">Fitter</p>
-                <p className="font-medium">{invoice.fitterName || "—"}</p>
-              </div>
-              <div>
-                <p className="text-gray-400 text-xs">Generated By</p>
-                <p className="font-medium text-brand-500">{invoice.admin?.name || "Admin"}</p>
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-gray-400">Staff only. Payments and the ledger are never printed.</p>
+            {(invoice.customerId || customer.id) && (
+              <button type="button" onClick={() => setShowLedger((v) => !v)} className="text-sm font-medium text-brand-500 hover:text-brand-600">
+                {showLedger ? "Hide payments & ledger" : "Payments & ledger"}
+              </button>
+            )}
           </div>
-
-          {!isLabourView && (
-            <div className="print-summary-cards mb-6 grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="rounded-lg bg-red-50 dark:bg-red-500/10 p-3 text-sm border border-red-100 dark:border-red-500/20">
-                <p className="text-xs text-gray-500">Debit (Bill)</p>
-                <p className="font-semibold text-red-600">Rs. {billValue.toLocaleString()}</p>
-              </div>
-              <div className="rounded-lg bg-green-50 dark:bg-green-500/10 p-3 text-sm border border-green-100 dark:border-green-500/20">
-                <p className="text-xs text-gray-500">Credit (Paid)</p>
-                <p className="font-semibold text-green-600">Rs. {paidAmount.toLocaleString()}</p>
-              </div>
-              <div className="rounded-lg bg-brand-50 dark:bg-brand-500/10 p-3 text-sm border border-brand-100 dark:border-brand-500/20">
-                <p className="text-xs text-gray-500">Net Status</p>
-                <p className="font-semibold text-brand-500">
-                  {net > 0 ? `Customer Owes: Rs. ${net.toLocaleString()}` : net < 0 ? `Customer In Plus: Rs. ${Math.abs(net).toLocaleString()}` : "Settled"}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {!isLabourView && (
-            <div className="mb-8 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden print:hidden">
+          {showLedger && (
+            <div className="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
               <div className="px-4 py-3 bg-gray-50 dark:bg-gray-800 flex items-center justify-between">
                 <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Customer Ledger (Debit/Credit)</h4>
                 {ledgerLoading && <span className="text-xs text-gray-500">Loading...</span>}
@@ -865,227 +413,131 @@ export default function ViewInvoiceModal({
               )}
             </div>
           )}
+        </div>
+      }
+    >
+      <DocumentSheet id={SHEET_ID}>
+        <DocumentHeader title={copy === "QUOTATION" ? "Quotation" : copy === "CUSTOMER" ? "Invoice" : "Labour Copy"} number={number} date={invoice.date || invoice.createdAt} />
 
-          {!isLabourView ? (
-            <table className="print-compact w-full text-left mb-8 rounded-xl overflow-hidden border border-gray-100 dark:border-gray-800">
-              <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800 text-xs text-gray-500 uppercase">
-                  <th className="py-3 px-3">Serial #</th>
-                  <th className="py-3 px-3">Item Description</th>
-                  <th className="py-3 px-3">Size (WxH)</th>
-                  <th className="py-3 px-3">Std Size</th>
-                  <th className="py-3 px-3">Qty</th>
-                  <th className="py-3 px-3">Sqft</th>
-                  <th className="py-3 px-3">Rate</th>
-                  <th className="py-3 px-3 text-right">Value</th>
-                </tr>
-              </thead>
-              <tbody className="text-sm">
-                {groupedRows.map((row, idx) => {
-                  if (row.type === "group") {
-                    return (
-                      <tr
-                        key={`group-${row.key}-${idx}`}
-                        className="bg-gray-50 dark:bg-gray-900/40 border-t border-gray-200 dark:border-gray-700"
-                      >
-                        <td colSpan={tableColSpan} className="py-2 px-3 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-                          {row.key}
-                        </td>
-                      </tr>
-                    );
-                  }
-
-                  if (row.type === "summary") {
-                    return (
-                      <tr key={`summary-${row.key}-${idx}`} className="bg-gray-50/70 dark:bg-gray-900/30 border-t border-gray-200 dark:border-gray-700">
-                        <td colSpan={groupSummaryLabelColSpan} className="py-2 px-3 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-                          Group Total
-                        </td>
-                        <td className="py-2 px-3 font-semibold">{Number(row.qty || 0).toLocaleString()}</td>
-                        <td className="py-2 px-3 font-semibold">{Number(row.sqft || 0).toLocaleString()}</td>
-                        <td className="py-2 px-3 text-gray-400">—</td>
-                        <td className="py-2 px-3 text-right text-gray-400">—</td>
-                      </tr>
-                    );
-                  }
-
-                  const item = row.item;
-                  return (
-                    <tr key={`item-${row.index}`} className="border-t border-gray-100 dark:border-gray-800">
-                      <td className="py-3 px-3 font-mono">{item.SerialNum || "—"}</td>
-                      <td className="py-3 px-3 font-medium">{item.itemName}</td>
-                      <td className="py-3 px-3 text-gray-500 print-no-wrap">{item.width}" × {item.height}"</td>
-                      <td className="py-3 px-3 text-gray-500 print-no-wrap">{item.standardSize || (item.SWidth && item.SHeight ? `${item.SWidth} x ${item.SHeight}` : "—")}</td>
-                      <td className="py-3 px-3">{item.qtyPcs}</td>
-                      <td className="py-3 px-3 font-mono">{item.totalSqft}</td>
-                      <td className="py-3 px-3">Rs. {Number(item.rate || 0).toLocaleString()}</td>
-                      <td className="py-3 px-3 text-right font-bold">Rs. {Number(item.value || 0).toLocaleString()}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div data-pdf-block className="mt-6 grid grid-cols-2 gap-8">
+          <DocBlock label={copy === "LABOUR" ? "Job for" : "Bill to"}>
+            <p className="text-[15px] font-bold text-gray-900">{customer.name || "—"}</p>
+            {copy !== "LABOUR" && customer.phone && <p>{customer.phone}</p>}
+            {invoice.address && <p>{invoice.address}</p>}
+          </DocBlock>
+          {copy === "LABOUR" ? (
+            <DocBlock label="Team" align="right">
+              {team.length ? team.map(([label, name]) => <p key={label}><span className="text-gray-400">{label}:</span> <span className="font-semibold text-gray-900">{name}</span></p>) : <p>—</p>}
+            </DocBlock>
           ) : (
-            <div className="labour-groups-layout mb-6 grid grid-cols-1 items-start gap-3 md:grid-cols-2">
-              {labourGroups.map((group, groupIdx) => (
-                <div
-                  key={`labour-group-${group.key}-${groupIdx}`}
-                  className="labour-group-box flex w-full max-w-full flex-col self-start overflow-hidden rounded-none border-2 border-gray-900 bg-white shadow-none dark:border-gray-200 dark:bg-gray-950"
-                >
-                  <div className="labour-group-title border-b-2 border-gray-900 bg-gray-100 px-3 py-1.5 text-sm font-bold uppercase tracking-[0.12em] text-black dark:border-gray-200 dark:bg-gray-900 dark:text-white">
-                    {group.key}
-                  </div>
-                  <div className="labour-group-grid w-full p-2">
-                    <div className="labour-table-wrap overflow-hidden rounded-none border-2 border-gray-900 dark:border-gray-200">
-                      <table className="labour-two-col-table w-full min-w-full border-collapse text-left">
-                        <thead>
-                          <tr className="bg-white text-[11px] uppercase text-black dark:bg-gray-950 dark:text-white">
-                            <th className="w-12 border border-gray-900 px-1.5 py-1 text-center font-extrabold dark:border-gray-200">sr#</th>
-                            <th className="border border-gray-900 px-1.5 py-1 text-center font-extrabold dark:border-gray-200">W</th>
-                            <th className="w-6 border border-gray-900 px-1 py-1 text-center font-extrabold dark:border-gray-200"></th>
-                            <th className="border border-gray-900 px-1.5 py-1 text-center font-extrabold dark:border-gray-200">H</th>
-                            <th className="w-12 border border-gray-900 px-1.5 py-1 text-center font-extrabold dark:border-gray-200">Qty</th>
-                          </tr>
-                        </thead>
-                        <tbody className="text-xs">
-                          {group?.items?.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="border border-gray-900 px-2 py-2 text-center text-gray-400 dark:border-gray-200">
-                                —
-                              </td>
-                            </tr>
-                          ) : (
-                            group.items.map((item: any) => (
-                              <tr key={`lab-item-${groupIdx}-${item.__idx}`} className="bg-white dark:bg-gray-950">
-                                <td className="border border-gray-900 px-1.5 py-[3px] text-center text-[15px] font-bold text-black dark:border-gray-200 dark:text-white">
-                                  {item.SerialNum || item.__idx}
-                                </td>
-                                <td className="print-no-wrap border border-gray-900 px-1.5 py-[3px] text-center text-[15px] font-semibold text-black dark:border-gray-200 dark:text-white">
-                                  {item.width}
-                                </td>
-                                <td className="border border-gray-900 px-1 py-[3px] text-center text-[15px] font-bold text-black dark:border-gray-200 dark:text-white">
-                                  x
-                                </td>
-                                <td className="print-no-wrap border border-gray-900 px-1.5 py-[3px] text-center text-[15px] font-semibold text-black dark:border-gray-200 dark:text-white">
-                                  {item.height}
-                                </td>
-                                <td className="border border-gray-900 px-1.5 py-[3px] text-center text-[15px] font-extrabold text-black dark:border-gray-200 dark:text-white">
-                                  {Number(item.qtyPcs || 0).toLocaleString()}
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                  <div className="labour-group-total flex justify-end border-t-2 border-gray-900 bg-gray-50 px-3 py-1.5 text-sm font-extrabold text-black dark:border-gray-200 dark:bg-gray-900 dark:text-white">
-                    Total Qty: {Number(group.totalQty || 0).toLocaleString()}
-                  </div>
+            <DocBlock label="Order" align="right">
+              <p className="font-semibold text-gray-900">{totals.qty.toLocaleString()} piece{totals.qty === 1 ? "" : "s"}</p>
+              {priced && <p>{totals.sqft.toLocaleString()} sqft</p>}
+            </DocBlock>
+          )}
+        </div>
+
+        {copy === "LABOUR" ? (
+          <>
+            <DocSectionTitle note="Width × Height in inches">Cutting sizes</DocSectionTitle>
+            <div className="grid grid-cols-2 items-start gap-4">
+              {groups.map((group) => (
+                <div key={group.key} data-pdf-block className="overflow-hidden rounded-md border-2 border-gray-800">
+                  <div className="border-b-2 border-gray-800 bg-gray-100 px-3 py-1.5 text-[12px] font-bold uppercase tracking-wider text-gray-900">{group.key}</div>
+                  <table className="w-full border-collapse text-[14px]">
+                    <thead>
+                      <tr className="text-[10.5px] uppercase text-gray-600">
+                        <th className="border-b border-gray-300 px-2 py-1 text-left">#</th>
+                        <th className="border-b border-gray-300 px-2 py-1 text-right">W</th>
+                        <th className="border-b border-gray-300 px-1 py-1 text-center"> </th>
+                        <th className="border-b border-gray-300 px-2 py-1 text-left">H</th>
+                        <th className="border-b border-gray-300 px-2 py-1 text-right">Qty</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.items.map((item: any, i: number) => (
+                        <tr key={i}>
+                          <td className="border-b border-gray-200 px-2 py-1 text-[12px] text-gray-500">{item.__no}</td>
+                          <td className="border-b border-gray-200 px-2 py-1 text-right font-bold tabular-nums text-gray-900">{item.width}</td>
+                          <td className="border-b border-gray-200 px-1 py-1 text-center text-gray-400">×</td>
+                          <td className="border-b border-gray-200 px-2 py-1 font-bold tabular-nums text-gray-900">{item.height}</td>
+                          <td className="border-b border-gray-200 px-2 py-1 text-right font-black tabular-nums text-gray-900">{Number(item.qtyPcs || 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="flex justify-between bg-gray-50 px-3 py-1.5 text-[12px] font-bold text-gray-900"><span>Total</span><span>{group.qty.toLocaleString()} pcs</span></div>
                 </div>
               ))}
             </div>
-          )}
+            <p data-pdf-block className="mt-4 text-right text-[13px] font-bold text-gray-900">Total pieces: {totals.qty.toLocaleString()}</p>
+          </>
+        ) : (
+          <>
+            <DocSectionTitle note="Sizes in inches">{priced ? "Glass & rates" : "Glass sizes"}</DocSectionTitle>
+            <table className={docTable}>
+              <thead>
+                <tr>
+                  <th className={`${docTh} w-12`}>#</th>
+                  <th className={`${docTh} ${docNum}`}>Width</th>
+                  <th className={`${docTh} ${docNum}`}>Height</th>
+                  {priced && <th className={`${docTh} ${docNum}`}>Std size</th>}
+                  <th className={`${docTh} ${docNum}`}>Qty</th>
+                  {priced && <th className={`${docTh} ${docNum}`}>Sqft</th>}
+                  {priced && <th className={`${docTh} ${docNum}`}>Rate</th>}
+                  {priced && <th className={`${docTh} ${docNum}`}>Amount</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((group) => (
+                  <React.Fragment key={group.key}>
+                    <tr>
+                      <td colSpan={columns} className="border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-700">{group.key}</td>
+                    </tr>
+                    {group.items.map((item: any, i: number) => (
+                      <tr key={i}>
+                        <td className={`${docTd} text-gray-400`}>{item.__no}</td>
+                        <td className={`${docTd} ${docNum} font-medium text-gray-900`}>{inch(item.width)}</td>
+                        <td className={`${docTd} ${docNum} font-medium text-gray-900`}>{inch(item.height)}</td>
+                        {priced && <td className={`${docTd} ${docNum} text-gray-500`}>{item.standardSize || (item.SWidth && item.SHeight ? `${item.SWidth} × ${item.SHeight}` : "—")}</td>}
+                        <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{Number(item.qtyPcs || 0)}</td>
+                        {priced && <td className={`${docTd} ${docNum}`}>{Number(item.totalSqft || 0).toLocaleString()}</td>}
+                        {priced && <td className={`${docTd} ${docNum}`}>{docMoney(item.rate)}</td>}
+                        {priced && <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{docMoney(item.value)}</td>}
+                      </tr>
+                    ))}
+                    {groups.length > 1 && (
+                      <tr>
+                        <td colSpan={priced ? 4 : 3} className="border-b-2 border-gray-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase tracking-wider text-gray-500">{group.key} total</td>
+                        <td className={`border-b-2 border-gray-200 px-3 py-1.5 ${docNum} font-bold text-gray-900`}>{group.qty.toLocaleString()}</td>
+                        {priced && <td className={`border-b-2 border-gray-200 px-3 py-1.5 ${docNum} font-bold text-gray-900`}>{group.sqft.toLocaleString()}</td>}
+                        {priced && <td className="border-b-2 border-gray-200" />}
+                        {priced && <td className={`border-b-2 border-gray-200 px-3 py-1.5 ${docNum} font-bold text-gray-900`}>{docMoney(group.value)}</td>}
+                      </tr>
+                    )}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 mb-8 text-sm">
-            <div className="rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2 bg-gray-50 dark:bg-white/5">
-              <span className="text-gray-500">Total Qty</span>
-              <span className="ml-2 font-semibold text-gray-800 dark:text-gray-100">{totals.qty.toLocaleString()}</span>
-            </div>
-            {!isLabourView && (
-              <div className="invoice-total-sqft rounded-lg border border-gray-200 dark:border-gray-800 px-3 py-2 bg-gray-50 dark:bg-white/5">
-                <span className="text-gray-500">Total Sqft</span>
-                <span className="ml-2 font-semibold text-gray-800 dark:text-gray-100">{totals.sqft.toLocaleString()}</span>
-              </div>
-            )}
-          </div>
+            <DocTotals rows={priced ? [
+              { label: `Total pieces · sqft`, value: `${totals.qty.toLocaleString()} · ${totals.sqft.toLocaleString()}` },
+              { label: "Subtotal", value: docMoney(subTotal) },
+              ...(Number(invoice.discount) > 0 ? [{ label: `Discount (${discountPercent.toFixed(2)}%)`, value: `− ${docMoney(invoice.discount)}` }] : []),
+              ...(Number(invoice.carriage) > 0 ? [{ label: "Carriage", value: docMoney(invoice.carriage) }] : []),
+              { label: "Total Amount", value: docMoney(billValue), strong: true },
+            ] : [
+              { label: "Total pieces", value: totals.qty.toLocaleString() },
+              { label: "Total Amount", value: docMoney(billValue), strong: true },
+            ]} />
+          </>
+        )}
 
-          {!isLabourView && (
-            <div className="totals-remarks print-avoid-break mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              <div className="space-y-4">
-                {invoice.remarks ? (
-                  <div className="print-remarks rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-white/5 p-4">
-                    <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">Remarks / Terms</h4>
-                    <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-line">{invoice.remarks}</p>
-                  </div>
-                ) : (
-                  <div />
-                )}
-                <div className="invoice-signoff print-avoid-break text-sm">
-                  <p className="invoice-signoff-label text-gray-500 mb-8">Stamp & Signature</p>
-                  <div className="invoice-stamp-box rounded-lg border-2 border-dashed border-gray-400 dark:border-gray-500" />
-                </div>
-              </div>
-              <div className="flex justify-end">
-                <div className="w-72 space-y-3 rounded-2xl bg-gray-50 dark:bg-white/5 p-4 border border-gray-100 dark:border-gray-800">
-                  <div className="flex justify-between text-gray-500">
-                    <span>Sub-Total</span>
-                    <span>Rs. {subTotal.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between text-gray-500">
-                    <span>Discount ({discountPercent.toFixed(2)}%)</span>
-                    <span>- Rs. {Number(invoice.discount || 0).toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between text-gray-500">
-                    <span>Carriage</span>
-                    <span>Rs. {Number(invoice.carriage || 0).toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between text-xl font-bold pt-3 border-t border-gray-200 dark:border-gray-700">
-                    <span>Total</span>
-                    <span className="text-brand-500">Rs. {billValue.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between text-sm text-green-600 font-medium">
-                    <span>Paid</span>
-                    <span>Rs. {paidAmount.toLocaleString()}</span>
-                  </div>
-                  <div
-                    className={`flex justify-between p-3 rounded-xl font-bold ${
-                      net > 0 ? "bg-red-50 text-red-600" : "bg-green-50 text-green-600"
-                    }`}
-                  >
-                    <span>{net > 0 ? "Balance Due" : net < 0 ? "Customer Plus" : "Balance"}</span>
-                    <span>Rs. {Math.abs(net).toLocaleString()}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {isLabourView && (
-            <div className="invoice-signoff print-avoid-break mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
-              <div className="max-w-sm ml-auto text-sm">
-                <p className="invoice-signoff-label text-gray-500 mb-8">Stamp & Signature</p>
-                <div className="invoice-stamp-box rounded-lg border-2 border-dashed border-gray-400 dark:border-gray-500" />
-              </div>
-            </div>
-          )}
-
-          <div className="invoice-actions flex justify-end gap-3 mt-8 pt-6 border-t print:hidden relative">
-            <Button variant="outline" onClick={onClose}>Close</Button>
-            <Button onClick={() => setShowPrintOptions((prev) => !prev)} className="bg-brand-500 text-white">
-              Print Invoice
-            </Button>
-            {showPrintOptions && (
-              <div className="absolute right-0 top-12 z-20 w-56 rounded-xl border border-gray-200 bg-white shadow-lg p-2 dark:bg-gray-900 dark:border-gray-700">
-                <button
-                  type="button"
-                  onClick={() => handlePrint("CUSTOMER")}
-                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-sm"
-                >
-                  Print Customer Invoice
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePrint("LABOUR")}
-                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-sm"
-                >
-                  Print Labour Invoice
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </Modal>
+        <DocumentFooter
+          signatures={copy === "LABOUR" ? ["Cut by", "Checked by"] : ["Customer Signature", "For Madina Glass"]}
+          notes={copy !== "LABOUR" && invoice.remarks ? <><span className="font-semibold text-gray-700">Remarks: </span><span className="whitespace-pre-line">{invoice.remarks}</span></> : undefined}
+        />
+      </DocumentSheet>
+    </DocumentModal>
   );
 }

@@ -32,8 +32,8 @@ export default function InvoicesList({
   const [updatingDeliveryId, setUpdatingDeliveryId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionMenu, setActionMenu] = useState<{ id: number; invoiceNumber: string; top: number; left: number } | null>(null);
-  const [printRequest, setPrintRequest] = useState<{ key: number; mode: "CUSTOMER" | "LABOUR" } | null>(null);
-  const [downloadRequest, setDownloadRequest] = useState<{ key: number; mode: "CUSTOMER" | "LABOUR" } | null>(null);
+  const [printRequest, setPrintRequest] = useState<{ key: number; mode: "QUOTATION" | "CUSTOMER" | "LABOUR" } | null>(null);
+  const [downloadRequest, setDownloadRequest] = useState<{ key: number; mode: "QUOTATION" | "CUSTOMER" | "LABOUR" } | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
 
   const handleView = (id: number) => {
@@ -50,7 +50,7 @@ export default function InvoicesList({
     setInvoiceToDelete({ id, invoiceNumber });
   };
 
-  const handleDownloadInvoice = (id: number, mode: "CUSTOMER" | "LABOUR") => {
+  const handleDownloadInvoice = (id: number, mode: "QUOTATION" | "CUSTOMER" | "LABOUR") => {
     setSelectedInvoiceId(id);
     setIsViewModalOpen(true);
     setDownloadRequest({ key: Date.now(), mode });
@@ -242,6 +242,16 @@ export default function InvoicesList({
           <button
             type="button"
             onClick={() => {
+              handleDownloadInvoice(actionMenu.id, "QUOTATION");
+              setActionMenu(null);
+            }}
+            className="block w-full text-left px-4 py-2 text-sm text-brand-500 hover:bg-brand-50 hover:text-brand-600 dark:text-brand-300 dark:hover:bg-brand-500/10"
+          >
+            Download Quotation (with prices)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               handleDownloadInvoice(actionMenu.id, "CUSTOMER");
               setActionMenu(null);
             }}
@@ -257,7 +267,7 @@ export default function InvoicesList({
             }}
             className="block w-full text-left px-4 py-2 text-sm text-brand-500 hover:bg-brand-50 hover:text-brand-600 dark:text-brand-300 dark:hover:bg-brand-500/10"
           >
-            Download Labour Invoice
+            Download Labour Copy
           </button>
           <button
             type="button"

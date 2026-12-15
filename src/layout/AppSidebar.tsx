@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import BrandLogo from "@/components/brand/BrandLogo";
 import { usePathname } from "next/navigation";
 import { useSidebar } from "../context/SidebarContext";
 import {
@@ -9,13 +9,15 @@ import {
   GridIcon,
   HorizontaLDots,
   GroupIcon,
-  VehicleIcon,
   UserCircleIcon,
-  ListIcon,
   DocsIcon,
-  BoltIcon,
   BoxIcon,
+  BoxCubeIcon,
   CrmIcon,
+  FileIcon,
+  LockIcon,
+  PageIcon,
+  PlugInIcon,
 } from "../icons/index";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -43,139 +45,74 @@ type OpenSubmenu = {
   index: number;
 } | null;
 
-const navItems: NavItem[] = [
+type NavSection = { title: string; items: NavItem[] };
+
+// The shop runs two businesses, so aluminium and glass each get their own
+// section (aluminium first). Order inside a section follows the daily work: sell first, then
+// stock, then setup.
+const navSections: NavSection[] = [
   {
-    icon: <GridIcon />,
-    name: "Dashboard",
-    path: "/admin/dashboard"
+    title: "Main",
+    items: [{ icon: <GridIcon />, name: "Dashboard", path: "/admin/dashboard" }],
   },
   {
-    icon: <GroupIcon />,
-    name: "Roles & Permissions",
-    path: "/admin/dashboard/roles",
-    permission: "role.view",
-  },
-
-  // 
-  // {
-  //   icon: <VehicleIcon />,
-  //   name: "Vehicle",
-  //   subItems: [
-  //     {
-  //       name: "Tracking",
-  //       path: "/admin/vehicle/trackings",
-  //       permission: "vehicle.view",
-  //     },
-  //     {
-  //       name: "Upgrade Requests",
-  //       path: "/admin/vehicle/upgrade",
-  //       permission: "upgradeRequest.view"
-  //     },
-  //   ],
-  // },
-  // 
-
-
-  // {
-  //   icon: <VehicleIcon />,
-  //   name: "Vehicle Tracking",
-  //   path: "/admin/vehicle/trackings",
-  //   permission: "vehicle.view",
-  // },
-  // {
-  //   icon: <BoltIcon />,
-  //   name: "Upgrade Requests",
-  //   path: "/admin/vehicle/upgrade",
-  //   permission: "upgradeRequest.view",
-  // },
- 
-  {
-    icon: <BoxIcon />,
-    name: "Inventory",
-    subItems: [
+    title: "Aluminium",
+    items: [
+      { icon: <FileIcon />, name: "Quotations", path: "/admin/aluminium/invoices" },
+      { icon: <BoxCubeIcon />, name: "Aluminium Stock", path: "/admin/aluminium/stock" },
       {
-        name: "Glass",
-        path: "/admin/vessels/allocate",
+        icon: <PlugInIcon />,
+        name: "Aluminium Setup",
+        subItems: [
+          { name: "Companies & Profiles", path: "/admin/aluminium/companies" },
+          { name: "Window Types", path: "/admin/aluminium/window-types" },
+          { name: "Quotation Settings", path: "/admin/aluminium/quotation-settings" },
+        ],
       },
-      {
-        name: "Aluminium Stock",
-        path: "/admin/aluminium/stock",
-      },
-      { name: "Aluminium Quotations", path: "/admin/aluminium/invoices" },
     ],
   },
   {
-    icon: <ListIcon />,
-    name: "Aluminium Setup",
-    subItems: [
-      { name: "Companies", path: "/admin/aluminium/companies" },
-      { name: "Window Types", path: "/admin/aluminium/window-types" },
-    ],
-  },
-  {
-    icon: <UserCircleIcon />,
-    name: "Customers",
-    subItems: [
+    title: "Glass",
+    items: [
       {
-        name: "All Customers",
-        path: "/admin/users",
-        permission: "user.view",
-      },
-      {
-        name: "Permanent Customers",
-        path: "/admin/users/permanent",
-        permission: "user.view",
-      },
-      {
-        name: "Walk-In Customers",
-        path: "/admin/users/walkin",
-        permission: "user.view",
-      },
-    ],
-    permission: "user.view",
-  },
-  {
-    icon: <ListIcon />,
-    name: "Teams",
-    path: "/admin/teams",
-    permission: "adminUser.view",
-  },
-  {
-    icon: <CrmIcon />,
-    name: "Invoices",
-    path: "/admin/invoice",
-    permission: "adminUser.view",
-
-    subItems: [
-      {
-        name: "All Invoices",
-        path: "/admin/invoice",
+        icon: <CrmIcon />,
+        name: "Glass Invoices",
         permission: "adminUser.view",
+        subItems: [
+          { name: "All Invoices", path: "/admin/invoice", permission: "adminUser.view" },
+          { name: "Customer Invoices", path: "/admin/invoice/customer", permission: "adminUser.view" },
+          { name: "Walk-In Invoices", path: "/admin/invoice/walkin", permission: "adminUser.view" },
+        ],
       },
-      {
-        name: "Customer Invoices",
-        path: "/admin/invoice/customer",
-        permission: "adminUser.view",
-      },
-      {
-        name: "WalkIn Invoices",
-        path: "/admin/invoice/walkin",
-        permission: "adminUser.view"
-      },
+      { icon: <DocsIcon />, name: "Glass Estimates", path: "/admin/estimate" },
+      { icon: <BoxIcon />, name: "Glass Stock", path: "/admin/vessels/allocate" },
     ],
   },
   {
-    icon: <DocsIcon />,
-    name: "Estimates",
-    path: "/admin/estimate",
+    title: "People",
+    items: [
+      {
+        icon: <UserCircleIcon />,
+        name: "Customers",
+        permission: "user.view",
+        subItems: [
+          { name: "All Customers", path: "/admin/users", permission: "user.view" },
+          { name: "Permanent Customers", path: "/admin/users/permanent", permission: "user.view" },
+          { name: "Walk-In Customers", path: "/admin/users/walkin", permission: "user.view" },
+        ],
+      },
+      { icon: <GroupIcon />, name: "Teams", path: "/admin/teams", permission: "adminUser.view" },
+      { icon: <LockIcon />, name: "Roles & Permissions", path: "/admin/dashboard/roles", permission: "role.view" },
+    ],
   },
-
   {
-    icon: <DocsIcon />,
-    name: "Terms and Conditions",
-    path: "/admin/settings/terms",
+    title: "Settings",
+    items: [{ icon: <PageIcon />, name: "Terms & Conditions", path: "/admin/settings/terms" }],
   },
 ];
+
+// Flat list: submenus are opened by their index in this list.
+const navItems: NavItem[] = navSections.flatMap((section) => section.items);
 
 // Account section icons as components
 const ProfileIcon = () => (
@@ -248,11 +185,13 @@ const AppSidebar: React.FC = () => {
   const router = useRouter();
 
   const renderMenuItems = (
-    navItems: NavItem[],
-    menuType: "main"
+    items: NavItem[],
+    menuType: "main",
+    startIndex = 0
   ) => (
-    <ul className="flex flex-col gap-4">
-      {navItems.map((nav, index) => {
+    <ul className="flex flex-col gap-1">
+      {items.map((nav, localIndex) => {
+        const index = startIndex + localIndex;
         const navItemContent = (
           <li key={nav.name}>
             {nav.subItems ? (
@@ -556,51 +495,55 @@ const AppSidebar: React.FC = () => {
       onMouseLeave={() => setIsHovered(false)}
     >
       <div
-        className={`pb-8 pt-4 flex shrink-0 ${!isExpanded && !isHovered ? "lg:justify-center" : "justify-start"
+        className={`pb-6 pt-5 flex shrink-0 ${!isExpanded && !isHovered ? "lg:justify-center" : "justify-start"
           }`}
       >
         <Link href="/admin/dashboard">
           {isExpanded || isHovered || isMobileOpen ? (
-            <>
-              <Image
-                draggable={false}
-                className="dark:hidden"
-                src="/images/logo/logo.svg"
-                alt="Logo"
-                width={150}
-                height={40}
-              />
-              <Image
-                draggable={false}
-                className="hidden dark:block"
-                src="/images/logo/logo-dark.svg"
-                alt="Logo"
-                width={150}
-                height={40}
-              />
-            </>
+            <BrandLogo size={44} />
           ) : (
-            <Image
-              src="/images/logo/logo-small.png"
-              alt="Logo"
-              width={32}
-              height={32}
-            />
+            <BrandLogo variant="mark" size={34} />
           )}
         </Link>
       </div>
       <div className="flex flex-col overflow-y-auto overflow-x-hidden duration-300 ease-linear no-scrollbar flex-1 min-h-0">
         <nav className="mb-6">
-          <div className="flex flex-col gap-4">
-            {renderMenuItems(navItems, "main")}
+          <div className="flex flex-col gap-5">
+            {navSections.map((section, sectionIndex) => {
+              const startIndex = navSections.slice(0, sectionIndex).reduce((sum, s) => sum + s.items.length, 0);
+              const heading = (
+                <h2
+                  className={`mb-2 flex px-3 text-xs font-medium uppercase tracking-wider text-gray-400 ${!isExpanded && !isHovered && !isMobileOpen ? "lg:justify-center lg:px-0" : "justify-start"}`}
+                >
+                  {isExpanded || isHovered || isMobileOpen ? section.title : <HorizontaLDots className="size-6" />}
+                </h2>
+              );
+              // Hide a section heading when every item in it needs a permission
+              // the user may not have; it shows if they have any of them.
+              const permissions = section.items.every((item) => item.permission)
+                ? section.items.flatMap((item) => ([] as string[]).concat(item.permission as string | string[]))
+                : null;
+              return (
+                <div key={section.title}>
+                  {permissions ? (
+                    <PermissionWrapper permissions={permissions} requireAny>
+                      {heading}
+                    </PermissionWrapper>
+                  ) : heading}
+                  {renderMenuItems(section.items, "main", startIndex)}
+                </div>
+              );
+            })}
           </div>
         </nav>
 
         {/* Account Section */}
-        <nav className="pt-6 border-t border-gray-200 dark:border-gray-800">
-          <div className="flex flex-col gap-4">
-
-            <ul className="flex flex-col gap-4">
+        <nav className="pt-5 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex flex-col">
+            <h2 className={`mb-2 flex px-3 text-xs font-medium uppercase tracking-wider text-gray-400 ${!isExpanded && !isHovered && !isMobileOpen ? "lg:justify-center lg:px-0" : "justify-start"}`}>
+              {isExpanded || isHovered || isMobileOpen ? "Account" : <HorizontaLDots className="size-6" />}
+            </h2>
+            <ul className="flex flex-col gap-1">
               {accountItems.map((item) => (
                 <li key={item.name}>
                   {item.path && (

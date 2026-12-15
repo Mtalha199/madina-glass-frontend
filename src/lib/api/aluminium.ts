@@ -84,26 +84,43 @@ export interface AluminiumCompanyItem {
   thickness: string;
   type: string;
   amount: number;
+  barLengthFeet?: number | null;
   createdAt?: string;
   updatedAt?: string;
   company?: AluminiumCompany;
 }
-export type ProfileRole = 'outerLeft' | 'outerRight' | 'outerTop' | 'outerBottom' | 'outerWidth' | 'outerHeight' | 'palaTop' | 'palaLeft' | 'palaRight' | 'palaBottom' | 'pala23' | 'pala28' | 'divider' | 'jali';
+export type ProfileRole = 'outerLeft' | 'outerRight' | 'outerTop' | 'outerBottom' | 'outerWidth' | 'outerHeight' | 'palaTop' | 'palaLeft' | 'palaRight' | 'palaBottom' | 'pala23' | 'pala28' | 'divider' | 'jali' | 'jaliTop' | 'jaliSide';
 export interface WindowCalculationConfig {
   palaHeightAdjustmentInches?: number;
   palaWidthAdjustmentInches?: number;
   outerAdjustmentInches?: number;
-  rateBasis: 'PER_FOOT' | 'PER_BAR'; stockLengthUnit: 'ft' | 'in' | 'mm'; standardBarInches: number; kerfInches: number;
+  rateBasis: 'PER_FOOT' | 'PER_BAR'; stockLengthUnit: 'ft' | 'in' | 'mm'; standardBarInches?: number; kerfInches: number;
   rules: Array<{ role: ProfileRole; drawing: 'two-pala' | 'fixed' | 'door'; axis: 'width' | 'height' | 'palaWidth' | 'palaHeight' | 'jaliWidth' | 'jaliHeight'; multiplier: number; offset: number; pieces: number }>;
 }
 export interface AluminiumWindowType { id: number; name: string; description?: string | null; calculationConfig?: WindowCalculationConfig | null; }
 
+export interface QuotationSettings {
+  windowTypeId?: number;
+  companyId?: number;
+  aluminiumColor: string; colorCode: string; aluminiumGauge: string;
+  glassColor: string; glassGauge: string; glass2Color: string; glass2Gauge: string;
+  pricingSize: 'ACTUAL' | 'STANDARD';
+  profiles: Partial<Record<ProfileRole, number>>;
+}
+
+// Common glass options in the Pakistani market; any other value can be typed.
+export const GLASS_COLORS = ['Clear', 'Green Reflective', 'Blue Reflective', 'Grey Reflective', 'Bronze Reflective', 'Black Reflective', 'Golden Reflective', 'Smoke Grey', 'Bronze Tinted', 'Frosted', 'Mirror'];
+export const GLASS_GAUGES = ['4mm', '5mm', '6mm', '8mm', '10mm', '12mm'];
+
 export const aluminiumApi = {
+  getQuotationSettings: async (): Promise<QuotationSettings> => { const res = (await apiClient.get('/aluminium/quotation-settings')).data; return res?.data || res; },
+  saveQuotationSettings: async (data: QuotationSettings): Promise<QuotationSettings> => { const res = (await apiClient.put('/aluminium/quotation-settings', data)).data; return res?.data || res; },
   getQuotations: async () => (await apiClient.get('/aluminium/quotations')).data,
   previewQuotation: async (data: unknown) => (await apiClient.post('/aluminium/quotations/preview', data)).data,
   saveQuotation: async (data: unknown, id?: number) => id
     ? (await apiClient.patch(`/aluminium/quotations/${id}`, data)).data
     : (await apiClient.post('/aluminium/quotations', data)).data,
+  deleteQuotation: async (id: number) => (await apiClient.delete(`/aluminium/quotations/${id}`)).data,
   convertQuotation: async (id: number, allowShortage = false) => (await apiClient.post(`/aluminium/quotations/${id}/convert`, { allowShortage })).data,
   getWindowTypes: async () => (await apiClient.get("/aluminium/window-types")).data,
   getWindowType: async (id: number) => (await apiClient.get(`/aluminium/window-types/${id}`)).data,
@@ -118,13 +135,13 @@ export const aluminiumApi = {
   updateCompany: async (id: number, data: { name?: string }) => (await apiClient.patch(`/aluminium/companies/${id}`, data)).data,
   deleteCompany: async (id: number) => (await apiClient.delete(`/aluminium/companies/${id}`)).data,
   getCompanyItems: async (companyId: number) => (await apiClient.get(`/aluminium/companies/${companyId}/items`)).data,
-  createCompanyItem: async (companyId: number, data: { profileName: string; thickness: string; type: string; amount: number }) =>
+  createCompanyItem: async (companyId: number, data: { profileName: string; thickness: string; type: string; amount: number; barLengthFeet?: number | null }) =>
     (await apiClient.post(`/aluminium/companies/${companyId}/items`, data)).data,
   seedCompanyItems: async (
     companyId: number,
     items: Array<{ profileName: string; thickness: string; type: string; amount: number }>
   ) => (await apiClient.post(`/aluminium/companies/${companyId}/items/bulk`, { items })).data,
-  updateCompanyItem: async (id: number, data: { profileName?: string; thickness?: string; type?: string; amount?: number }) =>
+  updateCompanyItem: async (id: number, data: { profileName?: string; thickness?: string; type?: string; amount?: number; barLengthFeet?: number | null }) =>
     (await apiClient.patch(`/aluminium/company-items/${id}`, data)).data,
   deleteCompanyItem: async (id: number) => (await apiClient.delete(`/aluminium/company-items/${id}`)).data,
   deleteCompanyItems: async (companyId: number) => (await apiClient.delete(`/aluminium/companies/${companyId}/items`)).data,
