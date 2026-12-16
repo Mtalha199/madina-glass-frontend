@@ -26,7 +26,7 @@ export default function BrandLogo({ variant = "full", size = 40, className = "" 
   size?: number;
   className?: string;
 }) {
-  const mark = <img src="/images/logo/madina-mark.png" alt={variant === "mark" ? COMPANY.fullName : ""} style={{ height: size, width: "auto" }} draggable={false} className="shrink-0 select-none" />;
+  const mark = <img src="/images/logo/madina-mark.svg" alt={variant === "mark" ? COMPANY.fullName : ""} style={{ height: size, width: "auto" }} draggable={false} className="shrink-0 select-none" />;
   if (variant === "mark") return <span className={`inline-flex ${className}`}>{mark}</span>;
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`} aria-label={COMPANY.fullName}>

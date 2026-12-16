@@ -5,54 +5,25 @@ import RichTextEditor from "../form/RichTextEditor";
 import { EyeIcon, PencilIcon, ChevronLeftIcon } from "@/icons";
 
 const defaultTermsContent = `<h1>Terms & Conditions</h1>
-<p>Last Updated: December 27, 2025</p>
-<p>These Terms & Conditions ("Terms") govern your access to and use of the BFZ Track platform, including our website, administrative dashboard, and related vehicle tracking services ("Platform"). By accessing or using BFZ Track, you agree to be bound by these Terms. If you do not agree, please do not use the Platform.</p>
+<p>Madina Glass &amp; Chawla Aluminium, Phalia Road, Near Total Petrol Pump, Mandi Bahauddin.</p>
 
-<h2>1. About BFZ Track</h2>
-<p>BFZ Track is a vehicle tracking and fleet management administrative platform designed to help organizations monitor, manage, and track vehicles and fleets. The Platform provides administrative tools for user management, team coordination, role-based access control, and real-time vehicle tracking capabilities.</p>
+<h2>1. Quotations</h2>
+<p>Every quotation is worked out from the sizes given. If the sizes change after measuring, the price changes with them. Rates for glass and aluminium can change with the market, so please confirm your quotation before work starts.</p>
 
-<h2>2. Eligibility</h2>
-<p>To use BFZ Track, you must:</p>
-<ul>
-  <li>Be at least 18 years old or have appropriate organizational authorization</li>
-  <li>Have the legal capacity to enter into a binding agreement</li>
-  <li>Provide accurate and complete information when creating your account</li>
-  <li>Maintain the security of your account credentials</li>
-  <li>Have authorization from your organization to access fleet tracking data</li>
-</ul>
+<h2>2. Sizes</h2>
+<p>Where you give us the sizes yourself, please check them carefully. Work cut to the sizes you gave cannot be returned.</p>
 
-<h2>3. User Accounts and Access</h2>
-<p>You are responsible for maintaining the confidentiality of your account information and password. You agree to notify us immediately of any unauthorized use of your account. Access to the Platform is granted based on your organizational role and permissions. You must not share your account credentials with unauthorized individuals.</p>
+<h2>3. Payment</h2>
+<p>Payment terms, including any advance, are written on your quotation. Your invoice shows the total, what you have paid and the balance.</p>
 
-<h2>4. Vehicle Tracking Data</h2>
-<p>By using BFZ Track, you acknowledge that the Platform collects and processes vehicle location data, tracking information, and related fleet management data. You are responsible for ensuring you have proper authorization and legal basis to track vehicles and collect such data in your jurisdiction. You must comply with all applicable privacy laws and regulations regarding location tracking.</p>
+<h2>4. Fitting</h2>
+<p>Our team fits the work at your site on the agreed day. Please make sure the openings are ready and the site can be reached.</p>
 
-<h2>5. Prohibited Activities</h2>
-<p>You agree not to:</p>
-<ul>
-  <li>Violate any applicable laws or regulations, including privacy and data protection laws</li>
-  <li>Use the Platform to track vehicles without proper authorization</li>
-  <li>Infringe on the rights of others, including privacy rights</li>
-  <li>Attempt to gain unauthorized access to the Platform or other users' data</li>
-  <li>Interfere with or disrupt the Platform's operation or security</li>
-  <li>Use the Platform for any illegal or unauthorized purpose</li>
-  <li>Share, sell, or distribute tracking data to unauthorized third parties</li>
-</ul>
+<h2>5. Glass</h2>
+<p>Glass is fragile. Once it is fitted and checked with you, please take care with it.</p>
 
-<h2>6. Data Security and Privacy</h2>
-<p>We take data security seriously. However, you are responsible for implementing appropriate security measures for your account and ensuring compliance with applicable data protection regulations. You must not use the Platform in a manner that violates the privacy rights of vehicle drivers or other individuals.</p>
-
-<h2>7. Termination</h2>
-<p>We reserve the right to suspend or terminate your account at any time for violations of these Terms, unauthorized access, or any activity that we determine poses a risk to the Platform or other users. Upon termination, your access to the Platform and any stored data may be revoked.</p>
-
-<h2>8. Limitation of Liability</h2>
-<p>To the maximum extent permitted by law, BFZ Track shall not be liable for any indirect, incidental, consequential, or punitive damages arising from your use of the Platform, including but not limited to loss of data, business interruption, or issues related to vehicle tracking accuracy. The Platform is provided "as is" without warranties of any kind.</p>
-
-<h2>9. Changes to Terms</h2>
-<p>We may modify these Terms at any time. We will notify users of material changes through the Platform or other reasonable means. Continued use of the Platform after changes constitutes acceptance of the modified Terms.</p>
-
-<h2>10. Contact Information</h2>
-<p>If you have questions about these Terms, please contact us through the Platform's support channels or your designated account representative.</p>`;
+<h2>6. Contact</h2>
+<p>For any question, call or WhatsApp 0324-0744007.</p>`;
 
 export default function TermsAndConditionsContent() {
   const [isEditMode, setIsEditMode] = useState(false);

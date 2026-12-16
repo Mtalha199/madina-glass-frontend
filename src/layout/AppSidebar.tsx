@@ -11,7 +11,6 @@ import {
   GroupIcon,
   UserCircleIcon,
   DocsIcon,
-  BoxIcon,
   BoxCubeIcon,
   CrmIcon,
   FileIcon,
@@ -85,7 +84,6 @@ const navSections: NavSection[] = [
         ],
       },
       { icon: <DocsIcon />, name: "Glass Estimates", path: "/admin/estimate" },
-      { icon: <BoxIcon />, name: "Glass Stock", path: "/admin/vessels/allocate" },
     ],
   },
   {
@@ -359,11 +357,6 @@ const AppSidebar: React.FC = () => {
       return pathname === "/admin/profile" || pathname === "/admin/profile/";
     }
 
-    // For admin shipments path, only match exactly (not as prefix for /admin/vessels)
-    if (path === "/admin/vessels") {
-      return pathname === "/admin/vessels" || pathname === "/admin/vessels/";
-    }
-
     // A more specific sidebar destination owns its descendants. For example,
     // /admin/aluminium/companies belongs to Aluminium Setup, not Inventory.
     const hasMoreSpecificMatch = navItems.some((item) =>
@@ -375,7 +368,7 @@ const AppSidebar: React.FC = () => {
     if (hasMoreSpecificMatch) return false;
 
     // Check if pathname starts with the nav path and the next character is / or end of string
-    // This ensures /vehicle/trackings matches /vehicle/trackings/1 but not /vehicle/trackings-something
+    // This ensures /admin/invoice matches /admin/invoice/1 but not /admin/invoice-something
     return pathname.startsWith(path + "/") || pathname === path;
   }
 

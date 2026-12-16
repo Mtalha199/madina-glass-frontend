@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 206" role="img" aria-label="Madina Glass &amp; Chawla Aluminium">
+  <defs>
+    <linearGradient id="tower" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e5ca3"/>
+      <stop offset="0.6" stop-color="#0a4a86"/>
+      <stop offset="1" stop-color="#05284c"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d4171b"/>
+      <stop offset="1" stop-color="#a80a0d"/>
+    </linearGradient>
+    <!-- Towers show only above the roof line -->
+    <clipPath id="aboveRoof">
+      <path d="M0 0 H280 V204 L154 120 L140 134 L104 98 L0 204 Z"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#aboveRoof)">
+    <path d="M44 116 L66 100 V204 H44 Z" fill="url(#tower)"/>
+    <path d="M78 36 L124 8 V204 H78 Z" fill="url(#tower)"/>
+    <path d="M131 8 L160 36 V204 H131 Z" fill="url(#tower)"/>
+    <path d="M174 100 L196 116 V204 H174 Z" fill="url(#tower)"/>
+  </g>
+
+  <!-- Big roof -->
+  <path d="M0 204 L104 98 L210 204 H188 L104 120 L22 204 Z" fill="url(#roof)"/>
+  <!-- Smaller roof behind, on the right -->
+  <path d="M140 134 L154 120 L280 204 H256 L154 140 L140 152 Z" fill="url(#roof)"/>
+
+  <!-- Window -->
+  <g fill="#0a4a86">
+    <rect x="86" y="158" width="13" height="13" rx="1"/>
+    <rect x="102" y="158" width="13" height="13" rx="1"/>
+    <rect x="86" y="174" width="13" height="13" rx="1"/>
+    <rect x="102" y="174" width="13" height="13" rx="1"/>
+  </g>
+</svg>

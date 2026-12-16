@@ -1,213 +1,97 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { CloseLineIcon } from "@/icons";
+import { useEffect, useState } from "react";
+import BrandLogo from "@/components/brand/BrandLogo";
+import { COMPANY, NAV_LINKS, PHONE_LINK } from "@/components/site/content";
+import { PhoneIcon } from "@/components/site/ui";
 
-const navLinks = [
-  { href: "/", label: "Home" },
-  { href: "/services", label: "Services" },
-  { href: "/search", label: "Search" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
-];
+const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
 export default function PublicNavbar() {
   const pathname = usePathname();
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [underlineStyle, setUnderlineStyle] = useState({ left: 0, width: 0 });
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const linkRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const [open, setOpen] = useState(false);
+
+  // Close the mobile menu on navigation.
+  useEffect(() => setOpen(false), [pathname]);
 
   useEffect(() => {
-    const currentIndex = navLinks.findIndex(
-      (link) => link.href === pathname || (link.href !== "/" && pathname.startsWith(link.href))
-    );
-    const index = currentIndex >= 0 ? currentIndex : 0;
-    
-    setActiveIndex(index);
-
-    const activeLink = linkRefs.current[index];
-    if (activeLink) {
-      const { offsetLeft, offsetWidth } = activeLink;
-      setUnderlineStyle({ left: offsetLeft, width: offsetWidth });
-    }
-  }, [pathname]);
-
-  // Close mobile menu when route changes
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      setIsMobileMenuOpen(false);
-    });
-  }, [pathname]);
-
-  // Prevent body scroll when mobile menu is open
-  useEffect(() => {
-    if (isMobileMenuOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "unset";
-    }
-    return () => {
-      document.body.style.overflow = "unset";
-    };
-  }, [isMobileMenuOpen]);
-
-  function toggleMobileMenu() {
-    setIsMobileMenuOpen(!isMobileMenuOpen);
-  }
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [open]);
 
   return (
-    <>
-      <nav className="w-full overflow-x-hidden bg-white relative z-50">
-        <div className="max-w-7xl mx-auto px-4 md:px-0">
-          <div className="flex items-center justify-between h-16 min-w-0">
-            {/* Logo Section */}
-            <Link href="/" className="flex items-center shrink-0 cursor-default">
-              <Image
-                draggable={false}
-                src="/images/logo/logo.svg"
-                alt="FleetTrack Logo"
-                width={120}
-                height={90}
-                className="mr-2 shrink-0"
-                priority
-                sizes="120px"
-              />
-            </Link>
-
-            {/* Desktop Navigation Links */}
-            <div className="hidden md:flex items-center space-x-8 flex-1 justify-end min-w-0 relative">
-              {navLinks.map((link, index) => {
-                const isActive = link.href === pathname || (link.href !== "/" && pathname.startsWith(link.href));
-                
-                return (
-                  <Link
-                    key={link.href}
-                    ref={(el) => {
-                      linkRefs.current[index] = el;
-                    }}
-                    href={link.href}
-                    onClick={(e) => {
-                      if (isActive) {
-                        e.preventDefault();
-                      }
-                    }}
-                    className={`text-gray-600  hover:text-gray-800 text-md whitespace-nowrap relative ${
-                      index === activeIndex ? "text-gray-900 font-semibold" : ""
-                    }`}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
-              {/* Static Underline */}
-              <div
-                className="absolute bottom-0 h-0.5 bg-brand-500"
-                style={{
-                  left: `${underlineStyle.left}px`,
-                  width: `${underlineStyle.width}px`,
-                }}
-              />
-            </div>
-
-            {/* Mobile Menu Button */}
-            <button
-              onClick={toggleMobileMenu}
-              className="md:hidden flex flex-col items-center justify-center w-10 h-10 rounded-lg hover:bg-gray-100"
-              aria-label="Toggle menu"
-            >
-              <div className={`relative w-6 h-6 ${isMobileMenuOpen ? "rotate-90" : ""}`}>
-                <span
-                  className={`absolute top-0 left-0 w-full h-0.5 bg-gray-900 rounded-full ${
-                    isMobileMenuOpen ? "rotate-45 translate-y-2" : ""
-                  }`}
-                />
-                <span
-                  className={`absolute top-1/2 left-0 w-full h-0.5 bg-gray-900 rounded-full -translate-y-1/2 ${
-                    isMobileMenuOpen ? "opacity-0" : "opacity-100"
-                  }`}
-                />
-                <span
-                  className={`absolute bottom-0 left-0 w-full h-0.5 bg-gray-900 rounded-full ${
-                    isMobileMenuOpen ? "-rotate-45 -translate-y-2" : ""
-                  }`}
-                />
-              </div>
-            </button>
-          </div>
+    <header className="sticky top-0 z-50 w-full border-b border-gray-200/80 bg-white/95 backdrop-blur">
+      {/* Top strip with phone and address */}
+      <div className="hidden bg-brand-900 text-xs text-brand-100 sm:block">
+        <div className="mx-auto flex h-9 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <span className="truncate">{COMPANY.address}</span>
+          <a href={PHONE_LINK} className="flex shrink-0 items-center gap-1.5 font-semibold text-white hover:text-brand-100">
+            <PhoneIcon size={14} /> {COMPANY.phone}
+          </a>
         </div>
+      </div>
+
+      <nav className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link href="/" aria-label={`${COMPANY.fullName} home`} className="shrink-0">
+          <BrandLogo size={46} />
+        </Link>
+
+        <div className="hidden items-center gap-1 md:flex">
+          {NAV_LINKS.map((link) => {
+            const active = isActive(pathname, link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${active ? "bg-brand-50 text-brand-600" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"}`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </div>
+
+        <div className="hidden items-center gap-3 md:flex">
+          <Link href="/admin/auth/signin" className="text-sm font-medium text-gray-500 hover:text-gray-800">Staff login</Link>
+          <Link href="/contact" className="rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-theme-xs transition hover:bg-brand-600">Get a quote</Link>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100 md:hidden"
+          aria-label={open ? "Close menu" : "Open menu"}
+          aria-expanded={open}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+          </svg>
+        </button>
       </nav>
 
-      {/* Mobile Menu Backdrop */}
-      {isMobileMenuOpen && (
-        <div
-          onClick={toggleMobileMenu}
-          className="fixed inset-0 bg-gray-900/50 z-40 md:hidden"
-        />
-      )}
-
-      {/* Mobile Menu */}
-      {isMobileMenuOpen && (
-        <div className="fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-white shadow-2xl z-50 md:hidden">
-            <div className="flex flex-col h-full">
-              {/* Mobile Menu Header */}
-              <div className="flex items-center justify-between p-6 border-b border-gray-200">
-                <Link href="/" onClick={() => setIsMobileMenuOpen(false)}>
-                  <Image
-                    draggable={false}
-                    src="/images/logo/logo.svg"
-                    alt="FleetTrack Logo"
-                    width={100}
-                    height={75}
-                    className="shrink-0"
-                  />
-                </Link>
-                <button
-                  onClick={toggleMobileMenu}
-                  className="p-2 rounded-lg hover:bg-gray-100"
-                  aria-label="Close menu"
+      {open && (
+        <div className="border-t border-gray-200 bg-white md:hidden">
+          <ul className="space-y-1 px-4 py-4">
+            {NAV_LINKS.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className={`block rounded-lg px-4 py-3 text-base font-medium ${isActive(pathname, link.href) ? "bg-brand-50 text-brand-600" : "text-gray-700 hover:bg-gray-50"}`}
                 >
-                  <CloseLineIcon className="w-6 h-6 text-gray-700" />
-                </button>
-              </div>
-
-              {/* Mobile Menu Links */}
-              <nav className="flex-1 overflow-y-auto p-6">
-                <ul className="flex flex-col gap-2">
-                  {navLinks.map((link) => {
-                    const isActive = link.href === pathname || (link.href !== "/" && pathname.startsWith(link.href));
-                    
-                    return (
-                      <li key={link.href}>
-                        <Link
-                          href={link.href}
-                          onClick={(e) => {
-                            if (isActive) {
-                              e.preventDefault();
-                            } else {
-                              setIsMobileMenuOpen(false);
-                            }
-                          }}
-                          className={`block px-4 py-3 rounded-lg text-base font-medium ${
-                            isActive
-                              ? "bg-brand-50 text-brand-600 font-semibold"
-                              : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                          }`}
-                        >
-                          {link.label}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </nav>
-            </div>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-2 border-t border-gray-100 px-4 py-4">
+            <Link href="/contact" className="rounded-xl bg-brand-500 px-5 py-3 text-center text-sm font-semibold text-white">Get a quote</Link>
+            <a href={PHONE_LINK} className="flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-800"><PhoneIcon size={16} />{COMPANY.phone}</a>
+            <Link href="/admin/auth/signin" className="py-2 text-center text-sm text-gray-500">Staff login</Link>
+          </div>
         </div>
       )}
-    </>
+    </header>
   );
 }
-
