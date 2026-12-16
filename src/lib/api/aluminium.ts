@@ -61,6 +61,11 @@ export interface AluminiumInvoice {
   remarks?: string | null;
   discount: number;
   carriage: number;
+  /** Extra charges (bills made before they existed have 0 or none). */
+  hardware?: number;
+  labour?: number;
+  glassCharge?: number;
+  rent?: number;
   paidAmount: number;
   billValue: number;
   balance: number;

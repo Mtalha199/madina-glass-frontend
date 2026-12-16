@@ -117,14 +117,15 @@ export function DocumentFooter({ notes, signatures = ["Customer Signature", "For
   );
 }
 
-export type DocCopy = { id: string; label: string; hint: string };
+/** One printable version of a document. `group` sorts many versions into labelled rows. */
+export type DocCopy = { id: string; label: string; hint: string; group?: string };
 
 /**
  * Modal with a toolbar (copy switch, Print, Download PDF) above the sheet.
  * `children(copyId)` renders the sheet for the selected copy; `sidePanel`
  * shows staff-only details (never printed).
  */
-export function DocumentModal({ isOpen, onClose, title, subtitle, copies, copy, onCopyChange, fileName, sheetId, children, sidePanel }: {
+export function DocumentModal({ isOpen, onClose, title, subtitle, copies, copy, onCopyChange, fileName, sheetId, children, sidePanel, options }: {
   isOpen: boolean;
   onClose: () => void;
   title: string;
@@ -136,6 +137,8 @@ export function DocumentModal({ isOpen, onClose, title, subtitle, copies, copy, 
   sheetId: string;
   children: React.ReactNode;
   sidePanel?: React.ReactNode;
+  /** Switches for the selected copy, e.g. "Show drawings". Not printed. */
+  options?: React.ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -167,7 +170,25 @@ export function DocumentModal({ isOpen, onClose, title, subtitle, copies, copy, 
             </button>
           </div>
         </div>
-        {copies.length > 1 && (
+        {copies.some((c) => c.group) ? (
+          <div className="mt-4 space-y-2.5">
+            {[...new Set(copies.map((c) => c.group || ""))].map((group) => (
+              <div key={group} className="flex flex-wrap items-center gap-2">
+                <span className="w-[76px] shrink-0 text-[11px] font-semibold uppercase tracking-wider text-gray-400">{group}</span>
+                {copies.filter((c) => (c.group || "") === group).map((c) => (
+                  <button key={c.id} type="button" aria-pressed={copy === c.id} onClick={() => onCopyChange(c.id)}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${copy === c.id ? "bg-brand-500 text-white shadow-theme-xs" : "bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"}`}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+              {current && <span className="text-xs text-gray-500 dark:text-gray-400">{current.hint}</span>}
+              {options}
+            </div>
+          </div>
+        ) : copies.length > 1 && (
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <div role="tablist" aria-label="Copy" className="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
               {copies.map((c) => (

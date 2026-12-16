@@ -204,7 +204,7 @@ export default function WindowDesignFields({ value, onChange, windowType, window
       {error && <p role="alert" className="mb-4 text-sm text-error-600">{error}</p>}
       {!showMaterialEditor ? <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Detail label="Aluminium">{loading ? 'Loading…' : <>{companyName || '—'} · {value.aluminiumColor || '—'} · {value.aluminiumGauge || '—'}{value.colorCode && <span className="text-gray-500"> · Code {value.colorCode}</span>}</>}</Detail>
-        <Detail label="Glass">{value.glassColor || value.glassGauge ? `${value.glassColor || '—'} ${value.glassGauge}` : '—'}{(value.glass2Color || value.glass2Gauge) && <span className="block text-gray-500">Glass 2: {value.glass2Color || '—'} {value.glass2Gauge}</span>}<span className="block text-xs text-gray-400">Recorded on the quotation; glass is not priced.</span></Detail>
+        <Detail label="Glass">{value.glassColor || value.glassGauge ? `${value.glassColor || '—'} ${value.glassGauge}` : '—'}{(value.glass2Color || value.glass2Gauge) && <span className="block text-gray-500">Glass 2: {value.glass2Color || '—'} {value.glass2Gauge}</span>}<span className="block text-xs text-gray-400">Priced in Charges, by rate per sq ft.</span></Detail>
         <div className="sm:col-span-2"><Detail label="Profiles">
           {allRoles.length ? <div className="mt-1 flex flex-wrap gap-2">{allRoles.map((role) => {
             const item = items.find((row) => row.id === selectedIdFor(role));
@@ -224,7 +224,7 @@ export default function WindowDesignFields({ value, onChange, windowType, window
           </div>
         </div>
         <div>
-          <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Glass <span className="font-normal text-gray-400">(recorded, not priced)</span></h4>
+          <h4 className="mb-3 text-sm font-semibold text-gray-800 dark:text-white/90">Glass <span className="font-normal text-gray-400">(priced in Charges by rate per sq ft)</span></h4>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div><Label>Glass Colour</Label><Input list={glassColorListId} value={value.glassColor} onChange={(event) => change({ glassColor: event.target.value })} placeholder="e.g. Green Reflective" /></div>
             <div><Label>Glass Gauge</Label><Input list={glassGaugeListId} value={value.glassGauge} onChange={(event) => change({ glassGauge: event.target.value })} placeholder="e.g. 6mm" /></div>

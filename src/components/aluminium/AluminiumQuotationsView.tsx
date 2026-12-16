@@ -8,7 +8,7 @@ import { usePagination } from "@/hooks/usePagination";
 import { AluminiumInvoice, AluminiumWindowType } from "@/lib/api/aluminium";
 import { FileIcon, PlusIcon } from "@/icons";
 import type { AluminiumQuotation } from "./QuotationForm";
-import type { AluminiumCopy } from "./AluminiumDocument";
+import { ALUMINIUM_COPIES, type AluminiumCopy } from "./AluminiumDocument";
 
 type InvoiceMode = AluminiumCopy;
 type StatusFilter = "ALL" | "DRAFT" | "CONFIRMED";
@@ -66,13 +66,8 @@ const ChevronGlyph = () => <svg {...glyph} width={14} height={14} className="tex
 
 const TrashGlyph = () => <svg {...glyph} width={18} height={18}><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>;
 
-const PDF_COPIES = [
-  ["QUOTATION", "Quotation", "Sizes, materials, rates and total"],
-  ["CUSTOMER", "Customer invoice", "Window sizes and total only"],
-  ["LABOUR", "Labour copy", "Sizes and cutting list, no amounts"],
-] as const;
-const MENU_WIDTH = 240;
-const MENU_HEIGHT = 196;
+const MENU_WIDTH = 280;
+const MENU_HEIGHT = 320;
 
 /**
  * PDF choices for a confirmed quotation. The menu is drawn in a portal with
@@ -80,7 +75,7 @@ const MENU_HEIGHT = 196;
  * upwards when there is no room below.
  */
 function DownloadMenu({ onDownload }: { onDownload: (mode: InvoiceMode) => void }) {
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [position, setPosition] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -89,9 +84,9 @@ function DownloadMenu({ onDownload }: { onDownload: (mode: InvoiceMode) => void 
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const below = window.innerHeight - rect.bottom;
-    const top = below < MENU_HEIGHT + 12 ? rect.top - MENU_HEIGHT - 6 : rect.bottom + 6;
     const left = Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
-    setPosition({ top, left });
+    // Not enough room below: anchor the menu's bottom just above the button.
+    setPosition(below < MENU_HEIGHT + 12 ? { bottom: window.innerHeight - rect.top + 6, left } : { top: rect.bottom + 6, left });
   };
 
   useEffect(() => {
@@ -120,15 +115,16 @@ function DownloadMenu({ onDownload }: { onDownload: (mode: InvoiceMode) => void 
       <DownloadGlyph />PDF<ChevronGlyph />
     </button>
     {position && createPortal(
-      <div ref={menuRef} role="menu" style={{ top: position.top, left: position.left, width: MENU_WIDTH }}
+      <div ref={menuRef} role="menu" style={{ top: position.top, bottom: position.bottom, left: position.left, width: MENU_WIDTH }}
         className="fixed z-[100000] overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 text-left shadow-theme-lg dark:border-gray-800 dark:bg-gray-900">
-        <p className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Download as PDF</p>
-        {PDF_COPIES.map(([mode, label, hint]) =>
-          <button key={mode} type="button" role="menuitem" onClick={() => { setPosition(null); onDownload(mode); }}
-            className="block w-full rounded-lg px-3 py-2 text-left transition hover:bg-gray-50 focus:bg-gray-50 focus:outline-none dark:hover:bg-white/5 dark:focus:bg-white/5">
-            <span className="block text-sm font-medium text-gray-800 dark:text-gray-200">{label}</span>
-            <span className="block text-xs text-gray-500 dark:text-gray-400">{hint}</span>
-          </button>)}
+                {[...new Set(ALUMINIUM_COPIES.map((c) => c.group))].map((group) => <div key={group} className="border-t border-gray-100 pt-1 first:border-0 first:pt-0 dark:border-gray-800">
+          <p className="px-3 pb-0.5 pt-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400">{group}</p>
+          {ALUMINIUM_COPIES.filter((c) => c.group === group).map((c) =>
+            <button key={c.id} type="button" role="menuitem" onClick={() => { setPosition(null); onDownload(c.id); }}
+              className="block w-full rounded-lg px-3 py-1.5 text-left transition hover:bg-gray-50 focus:bg-gray-50 focus:outline-none dark:hover:bg-white/5 dark:focus:bg-white/5">
+              <span className="block text-sm font-medium text-gray-800 dark:text-gray-200">{c.label}</span>
+            </button>)}
+        </div>)}
       </div>,
       document.body,
     )}

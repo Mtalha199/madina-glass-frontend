@@ -20,6 +20,7 @@ type QuotePayload = {
   customerId: number; customerName: string; customerPhone: string; customerAddress: string;
   windowTypeId: number; width: number; height: number; dimensionUnit: string;
   discount: number; carriage: number; paidAmount: number; remarks: string;
+  hardware?: number; labour?: number; rent?: number; glassRate?: number; glassSqft?: number; glassCharge?: number;
   billValue: number; subtotal: number; balance: number;
   items: Array<{ stockEntryId: number; quantity: number; rate: number; value: number; type: string; length: string; thickness?: string; finish?: string; available: number; shortage: number }>;
 };
@@ -35,7 +36,8 @@ const designFromSettings = (settings: QuotationSettings): WindowDesign => ({
   profiles: { ...settings.profiles },
 });
 const money = (value: number) =>`Rs. ${Number(value || 0).toLocaleString()}`;
-const defaults = () => ({ customerId: '', customerName: '', customerPhone: '', customerAddress: '', windowTypeId: '', width: 0, height: 0, dimensionUnit: 'in', discount: 0, carriage: 0, paidAmount: 0, remarks: '' });
+const sqftText = (value: number) => Number(value.toFixed(2)).toLocaleString();
+const defaults = () => ({ customerId: '', customerName: '', customerPhone: '', customerAddress: '', windowTypeId: '', width: 0, height: 0, dimensionUnit: 'in', discount: 0, carriage: 0, paidAmount: 0, remarks: '', hardware: 0, labour: 0, glassRate: 0, rent: 0 });
 const message = (error: unknown) => {
   const value = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
   return Array.isArray(value) ? value.join(', ') : value || 'Unable to complete this action. Please try again.';
@@ -68,7 +70,8 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     setDesign(data?.design || emptyDesign());
     setCustomerQuery(data ? customerLabel({ id: data.customerId, name: data.customerName, phone: data.customerPhone }) : '');
     setForm(data ? { customerId: String(data.customerId), customerName: data.customerName, customerPhone: data.customerPhone, customerAddress: data.customerAddress, windowTypeId: String(data.windowTypeId), width: data.width, height: data.height, dimensionUnit: data.dimensionUnit,
-      discount: data.discount, carriage: data.carriage, paidAmount: data.paidAmount, remarks: data.remarks } : defaults());
+      discount: data.discount, carriage: data.carriage, paidAmount: data.paidAmount, remarks: data.remarks,
+      hardware: data.hardware || 0, labour: data.labour || 0, glassRate: data.glassRate || 0, rent: data.rent || 0 } : defaults());
     setLines(data ? data.items.map((item) => ({ stockEntryId: String(item.stockEntryId), quantity: item.quantity })) : [{ stockEntryId: '', quantity: 1 }]);
     let cancelled = false;
     setSettings(null);
@@ -149,6 +152,9 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     row.bars += 1; row.feet += Number(item.quantity) || 0; row.value += Number(item.value) || 0; row.short += item.shortage ? 1 : 0;
     return rows;
   }, {})) : preview.items.map((item) => ({ name: [item.type, item.thickness, item.finish].filter(Boolean).join(' · '), bars: item.quantity, feet: 0, rate: item.rate, value: item.value, short: item.shortage }))) : [];
+  // Glass is charged on the windows' area, the same way the server works it out.
+  const glassSqft = designMode ? design.drawings.reduce((sum, row) => sum + ((Number(row.width) || 0) * (Number(row.height) || 0) / 144) * (Number(row.quantity) || 0), 0) : 0;
+  const glassCharge = Math.round(glassSqft * Number(form.glassRate || 0) * 100) / 100;
   const status = quotation?.convertedInvoiceId ? 'Confirmed' : quotation ? 'Draft' : 'New';
   const windowTypeField = <div className="max-w-md"><Label>Window / Door Type</Label><select className={selectClass} value={form.windowTypeId} onChange={(event) => change({ windowTypeId: event.target.value })}><option value="">Select type</option>{windowTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></div>;
   const summaryRow = (label: string, value: string, strong = false) => <div className={`flex items-center justify-between ${strong ? 'text-base font-semibold text-gray-900 dark:text-white' : 'text-sm text-gray-600 dark:text-gray-400'}`}><span>{label}</span><span>{value}</span></div>;
@@ -194,12 +200,21 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
                 </div>
               </FormSection>}
 
-            <FormSection step={designMode ? 4 : 3} title="Charges & Notes">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div><Label>Discount (Rs.)</Label><Input type="number" min="0" value={form.discount} onChange={(event) => change({ discount: Number(event.target.value) })} /></div>
-                <div><Label>Carriage / Other Charges (Rs.)</Label><Input type="number" min="0" value={form.carriage} onChange={(event) => change({ carriage: Number(event.target.value) })} /></div>
-                <div><Label>Advance Paid (Rs.)</Label><Input type="number" min="0" value={form.paidAmount} onChange={(event) => change({ paidAmount: Number(event.target.value) })} /></div>
-                <div className="md:col-span-3"><Label>Remarks</Label><textarea rows={3} className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" placeholder="Labour, fitting or other notes for this quotation" value={form.remarks} onChange={(event) => change({ remarks: event.target.value })} /></div>
+            <FormSection step={designMode ? 4 : 3} title="Charges & Notes" description="Added on top of the aluminium. Leave at 0 if not charged.">
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <div><Label>Hardware (Rs.)</Label><Input type="number" min="0" value={form.hardware} onChange={(event) => change({ hardware: Number(event.target.value) })} /><p className="mt-1 text-xs text-gray-500">Handles, locks, rollers</p></div>
+                  <div><Label>Labour (Rs.)</Label><Input type="number" min="0" value={form.labour} onChange={(event) => change({ labour: Number(event.target.value) })} /><p className="mt-1 text-xs text-gray-500">Making and fitting</p></div>
+                  {designMode && <div><Label>Glass Rate (Rs. / sq ft)</Label><Input type="number" min="0" value={form.glassRate} onChange={(event) => change({ glassRate: Number(event.target.value) })} />
+                    <p className="mt-1 text-xs text-gray-500">{glassSqft > 0 ? <>{sqftText(glassSqft)} sq ft × Rs. {Number(form.glassRate || 0).toLocaleString()} = <span className="font-medium text-gray-700 dark:text-gray-300">{money(glassCharge)}</span></> : 'Enter window sizes first'}</p></div>}
+                  <div><Label>Rent (Rs.)</Label><Input type="number" min="0" value={form.rent} onChange={(event) => change({ rent: Number(event.target.value) })} /><p className="mt-1 text-xs text-gray-500">Transport / kiraya</p></div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 border-t border-gray-100 pt-4 dark:border-gray-800 md:grid-cols-3">
+                  <div><Label>Carriage / Other Charges (Rs.)</Label><Input type="number" min="0" value={form.carriage} onChange={(event) => change({ carriage: Number(event.target.value) })} /></div>
+                  <div><Label>Discount (Rs.)</Label><Input type="number" min="0" value={form.discount} onChange={(event) => change({ discount: Number(event.target.value) })} /></div>
+                  <div><Label>Advance Paid (Rs.)</Label><Input type="number" min="0" value={form.paidAmount} onChange={(event) => change({ paidAmount: Number(event.target.value) })} /></div>
+                </div>
+                <div><Label>Remarks</Label><textarea rows={3} className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" placeholder="Internal notes for this quotation (not printed for the customer)" value={form.remarks} onChange={(event) => change({ remarks: event.target.value })} /></div>
               </div>
             </FormSection>
 
@@ -229,9 +244,13 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
                 {preview?.cuttingPlan && <div className="flex justify-between gap-3"><dt className="text-gray-500">Aluminium charged</dt><dd className="font-medium text-gray-800 dark:text-white/90">{chargedFeet.toFixed(2)} ft</dd></div>}
               </dl>
               {preview ? <div className="space-y-2 pt-4">
-                {summaryRow('Materials', money(preview.subtotal))}
-                {preview.discount > 0 && summaryRow('Discount', `− ${money(preview.discount)}`)}
+                {summaryRow('Aluminium', money(preview.subtotal))}
+                {(preview.hardware || 0) > 0 && summaryRow('Hardware', money(preview.hardware || 0))}
+                {(preview.labour || 0) > 0 && summaryRow('Labour', money(preview.labour || 0))}
+                {(preview.glassCharge || 0) > 0 && summaryRow(`Glass (${sqftText(preview.glassSqft || 0)} sq ft)`, money(preview.glassCharge || 0))}
+                {(preview.rent || 0) > 0 && summaryRow('Rent', money(preview.rent || 0))}
                 {preview.carriage > 0 && summaryRow('Carriage / other', money(preview.carriage))}
+                {preview.discount > 0 && summaryRow('Discount', `− ${money(preview.discount)}`)}
                 <div className="my-3 border-t border-gray-100 dark:border-gray-800" />
                 {summaryRow('Total', money(preview.billValue), true)}
                 {preview.paidAmount > 0 && summaryRow('Advance paid', money(preview.paidAmount))}

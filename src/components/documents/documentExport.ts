@@ -25,6 +25,13 @@ export async function downloadSheetPdf(sheet: HTMLElement, filename: string) {
   // html2canvas paints box-shadows (the sheet's ring) as a grey wash.
   clone.style.setProperty("box-shadow", "none", "important");
   document.body.appendChild(clone);
+  // html2canvas measures font baselines with an <img> inside a <span>.
+  // Tailwind's base style makes every img display:block, which breaks that
+  // measurement and draws all text a few pixels too low. Restore inline
+  // images while capturing only.
+  const metricsFix = document.createElement("style");
+  metricsFix.textContent = "img { display: inline-block; }";
+  document.head.appendChild(metricsFix);
   try {
     await waitForImages(clone);
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -78,6 +85,7 @@ export async function downloadSheetPdf(sheet: HTMLElement, filename: string) {
     });
     pdf.save(filename.endsWith(".pdf") ? filename : `${filename}.pdf`);
   } finally {
+    metricsFix.remove();
     clone.remove();
   }
 }
