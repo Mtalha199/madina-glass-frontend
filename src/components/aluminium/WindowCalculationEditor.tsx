@@ -42,14 +42,14 @@ export default function WindowCalculationEditor({ value, onChange }: { value: Wi
     <section className="space-y-4 rounded-xl border border-brand-200 bg-brand-50/30 p-5 dark:border-brand-500/30 dark:bg-brand-500/5">
       <div><h3 className="text-lg font-semibold dark:text-white">Plus / Minus for This Window Type</h3><p className="mt-1 text-sm text-gray-500">Used automatically on every quotation of this window type. Staff only enter width and height.</p></div>
       <div className="grid gap-4 md:grid-cols-3">
-        <div><Label>Outer Plus — Every Side (inches)</Label><Input type="number" step={0.001} value={outerAdjustment} onChange={(event) => change({ outerAdjustmentInches: Number(event.target.value) })} /></div>
+        <div><Label>Outer Plus — Charged, Every Side (inches)</Label><Input type="number" step={0.001} value={outerAdjustment} onChange={(event) => change({ outerAdjustmentInches: Number(event.target.value) })} /></div>
         <div><Label>Pala Minus Height (inches)</Label><Input type="number" step={0.001} value={palaMinusHeight} onChange={(event) => change({ palaHeightAdjustmentInches: -Number(event.target.value) })} /></div>
         <div><Label>Minus Width 2 Pala (inches)</Label><Input type="number" step={0.001} value={minusWidth2Pala} onChange={(event) => change({ palaWidthAdjustmentInches: -Number(event.target.value) / 2 })} /></div>
       </div>
       <div className="rounded-lg bg-white p-3 text-sm text-gray-600 dark:bg-white/5 dark:text-gray-400">
-        <p>Outer top &amp; bottom = width + {outerAdjustment} · Outer left &amp; right = height + {outerAdjustment} (1 piece each)</p>
+        <p>Outer top &amp; bottom cut = width · Outer left &amp; right cut = height (1 piece each) · each outer piece is charged +{outerAdjustment}</p>
         <p>Pala left &amp; right = height − {palaMinusHeight} (4 pieces) · Pala top &amp; bottom = (width − {minusWidth2Pala}) ÷ 2 (4 pieces)</p>
-        <p className="mt-1 text-xs text-gray-500">Example 48 × 60: outer {48 + outerAdjustment} &amp; {60 + outerAdjustment}, pala sides {Number((60 - palaMinusHeight).toFixed(3))}, pala top/bottom {Number(((48 - minusWidth2Pala) / 2).toFixed(3))}.</p>
+        <p className="mt-1 text-xs text-gray-500">Example 48 × 60: outer cut 48 &amp; 60, charged {48 + outerAdjustment} &amp; {60 + outerAdjustment}, pala sides {Number((60 - palaMinusHeight).toFixed(3))}, pala top/bottom {Number(((48 - minusWidth2Pala) / 2).toFixed(3))}.</p>
       </div>
     </section>
     <details className="rounded-xl border border-gray-200 p-4 text-sm dark:border-gray-700">

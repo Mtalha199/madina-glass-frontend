@@ -175,16 +175,16 @@ export default function WindowDesignFields({ value, onChange, windowType, window
           </label> : <span />}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-gray-500">Cutting:</span>
-            <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700 dark:bg-white/5 dark:text-gray-300">Outer +{outerAdjustment}&quot;</span>
+            <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700 dark:bg-white/5 dark:text-gray-300">Outer cut exact · charged +{outerAdjustment}&quot;</span>
             {twoPala && palaMinusHeight !== undefined && <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700 dark:bg-white/5 dark:text-gray-300">Pala height −{palaMinusHeight}&quot;</span>}
             {twoPala && minusWidth2Pala !== undefined && <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700 dark:bg-white/5 dark:text-gray-300">Width 2 pala −{minusWidth2Pala}&quot;</span>}
             <button type="button" aria-expanded={editCutting} className="font-medium text-brand-500 hover:text-brand-600" onClick={() => setEditCutting((open) => !open)}>{editCutting ? 'Done' : 'Adjust'}</button>
           </div>
         </div>
         {editCutting && <div className="rounded-xl bg-gray-50 p-4 dark:bg-white/[0.03]">
-          <p className="mb-4 text-sm text-gray-500">For this quotation only. Outer = every side + outer plus · Pala sides = height − pala minus height · Pala top/bottom = (width − minus width 2 pala) ÷ 2.</p>
+          <p className="mb-4 text-sm text-gray-500">For this quotation only. Outer is cut to the exact size and charged + outer plus · Pala sides = height − pala minus height · Pala top/bottom = (width − minus width 2 pala) ÷ 2.</p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div><Label>Outer Plus — Every Side</Label><UnitInput label="Outer plus" unit="in" step={0.001} value={outerAdjustment} onChange={(next) => change({ outerAdjustmentInches: next })} /></div>
+            <div><Label>Outer Plus — Charged, Every Side</Label><UnitInput label="Outer plus" unit="in" step={0.001} value={outerAdjustment} onChange={(next) => change({ outerAdjustmentInches: next })} /></div>
             {twoPala && <div><Label>Pala Minus Height</Label><UnitInput label="Pala minus height" unit="in" min="0" step={0.001} value={palaMinusHeight ?? 0} onChange={(next) => change({ palaHeightAdjustmentInches: -Math.max(0, next) })} /></div>}
             {twoPala && <div><Label>Minus Width 2 Pala</Label><UnitInput label="Minus width 2 pala" unit="in" min="0" step={0.001} value={minusWidth2Pala ?? 0} onChange={(next) => change({ palaWidthAdjustmentInches: -Math.max(0, next) / 2 })} /></div>}
             {/* Older saved quotations may carry these extra deductions. */}
@@ -277,7 +277,7 @@ export default function WindowDesignFields({ value, onChange, windowType, window
           })}</div>
         </div>)}
         {!profileGroups.length && <p className="text-sm text-gray-500">Choose a window type to load its profiles.</p>}
-        <div className="max-w-sm"><Label>Charge By</Label><select className={selectClass} value={value.pricingSize || 'STANDARD'} onChange={(event) => change({ pricingSize: event.target.value as 'ACTUAL' | 'STANDARD' })}><option value="ACTUAL">Actual size — entered dimensions</option><option value="STANDARD">Standard size — calculated cut lengths</option></select><p className="mt-1 text-xs text-gray-500">Rate per foot stays the same; stock always uses the cut length.</p></div>
+        <div className="max-w-sm"><Label>Charge By</Label><select className={selectClass} value={value.pricingSize || 'STANDARD'} onChange={(event) => change({ pricingSize: event.target.value as 'ACTUAL' | 'STANDARD' })}><option value="ACTUAL">Actual size — entered dimensions</option><option value="STANDARD">Standard size — calculated cut lengths</option></select><p className="mt-1 text-xs text-gray-500">For pala and jali. The outer is always charged at size + outer plus; stock uses the cut length.</p></div>
       </div>}
     </FormSection>
   </>;
