@@ -104,6 +104,8 @@ export function buildAluminiumDoc(quotation: AluminiumQuotation | null | undefin
   const materials = [...materialMap.values()].sort((a, b) => a.profile.localeCompare(b.profile, undefined, { numeric: true }));
   const subtotal = Number(p?.subtotal ?? materials.reduce((sum, m) => sum + m.value, 0));
   const discount = Number(invoice?.discount ?? p?.discount ?? 0);
+  // Printed beside the discount, e.g. "Discount (10% on aluminium)". Older quotations have none.
+  const discountPercent = discount > 0 ? Number(p?.discountPercent ?? 0) : 0;
   const carriage = Number(invoice?.carriage ?? p?.carriage ?? 0);
   // Extra charges: from the bill once confirmed, otherwise the quotation.
   const hardware = Number(invoice?.hardware ?? p?.hardware ?? 0);
@@ -186,7 +188,7 @@ export function buildAluminiumDoc(quotation: AluminiumQuotation | null | undefin
     },
     windowType: p?.windowType || windowTypes.find((t) => t.id === p?.windowTypeId)?.name || "",
     windows, groups, totalSqft, totalWindows,
-    spec, materials, subtotal, discount, carriage, hardware, labour, glassCharge, glassRate, rent, total, ratePerSqft,
+    spec, materials, subtotal, discount, discountPercent, carriage, hardware, labour, glassCharge, glassRate, rent, total, ratePerSqft,
     windowCuts, profileBars, order,
     hasDesign: Boolean(design),
     hasPlan: plan.length > 0,

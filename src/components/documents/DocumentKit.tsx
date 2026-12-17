@@ -14,14 +14,14 @@ export const docMoney = (value: number) => `Rs. ${Math.round(Number(value || 0))
 export const docDate = (value?: string | Date) => value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 export const docTable = "w-full border-collapse text-left text-[12.5px]";
-export const docTh = "border-b-2 border-gray-300 bg-gray-50 px-3 py-2 text-[10.5px] font-bold uppercase tracking-wider text-gray-600";
-export const docTd = "border-b border-gray-200 px-3 py-2 align-middle text-gray-800";
+export const docTh = "border-b-2 border-gray-300 bg-gray-50 px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-gray-700";
+export const docTd = "border-b border-gray-200 px-3 py-1.5 align-middle text-gray-900";
 export const docNum = "text-right tabular-nums whitespace-nowrap";
 
 /** The white A4 sheet everything sits on. */
 export function DocumentSheet({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <div id={id} className="doc-sheet mx-auto w-full max-w-[794px] bg-white px-10 py-9 text-gray-800 shadow-theme-md ring-1 ring-gray-200" style={{ fontFamily: "inherit" }}>
+    <div id={id} className="doc-sheet mx-auto w-full max-w-[794px] bg-white px-10 py-8 text-gray-900 shadow-theme-md ring-1 ring-gray-200" style={{ fontFamily: "inherit" }}>
       {children}
     </div>
   );
@@ -37,21 +37,21 @@ export function DocumentHeader({ title, number, date, extra }: { title: string; 
           <div>
             <p className="text-[30px] font-black leading-none tracking-tight" style={{ color: BRAND_RED }}>{COMPANY.name}</p>
             <p className="mt-1 text-[13px] font-bold" style={{ color: BRAND_BLUE }}>{COMPANY.subtitle}</p>
-            <p className="mt-1.5 text-[11px] leading-snug text-gray-500">{COMPANY.address}<br />Phone: {COMPANY.phone}</p>
+            <p className="mt-1.5 text-[11px] leading-snug text-gray-700">{COMPANY.address}<br />Phone: {COMPANY.phone}</p>
           </div>
         </div>
         <div className="text-right">
           <p className="text-[22px] font-black uppercase leading-none tracking-[0.12em]" style={{ color: BRAND_BLUE }}>{title}</p>
           <table className="ml-auto mt-3 text-[12px]">
             <tbody>
-              <tr><td className="pr-3 text-gray-500">No.</td><td className="font-semibold text-gray-900">{number}</td></tr>
-              <tr><td className="pr-3 text-gray-500">Date</td><td className="font-semibold text-gray-900">{docDate(date)}</td></tr>
+              <tr><td className="pr-3 text-gray-600">No.</td><td className="font-semibold text-gray-900">{number}</td></tr>
+              <tr><td className="pr-3 text-gray-600">Date</td><td className="font-semibold text-gray-900">{docDate(date)}</td></tr>
               {extra}
             </tbody>
           </table>
         </div>
       </div>
-      <div className="mt-5 flex flex-col gap-[3px]">
+      <div className="mt-4 flex flex-col gap-[3px]">
         <div style={{ height: 3, background: BRAND_RED }} />
         <div style={{ height: 1, background: BRAND_BLUE }} />
       </div>
@@ -63,17 +63,17 @@ export function DocumentHeader({ title, number, date, extra }: { title: string; 
 export function DocBlock({ label, children, align = "left" }: { label: string; children: React.ReactNode; align?: "left" | "right" }) {
   return (
     <div className={align === "right" ? "text-right" : ""}>
-      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-400">{label}</p>
-      <div className="mt-1.5 text-[12.5px] leading-relaxed text-gray-700">{children}</div>
+      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-600">{label}</p>
+      <div className="mt-1 text-[12.5px] leading-relaxed text-gray-800">{children}</div>
     </div>
   );
 }
 
 export function DocSectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
   return (
-    <div data-pdf-block className="mb-2 mt-7 flex items-baseline justify-between gap-3">
+    <div data-pdf-block className="mb-1.5 mt-5 flex items-baseline justify-between gap-3">
       <h3 className="text-[12px] font-bold uppercase tracking-[0.14em]" style={{ color: BRAND_BLUE }}>{children}</h3>
-      {note && <span className="text-[11px] text-gray-400">{note}</span>}
+      {note && <span className="text-[11px] text-gray-600">{note}</span>}
     </div>
   );
 }
@@ -81,16 +81,16 @@ export function DocSectionTitle({ children, note }: { children: React.ReactNode;
 /** Right-aligned totals. The last row with `strong` is the amount to pay. */
 export function DocTotals({ rows }: { rows: Array<{ label: string; value: string; strong?: boolean; accent?: boolean }> }) {
   return (
-    <div data-pdf-block className="ml-auto mt-5 w-full max-w-[300px] text-[12.5px]">
+    <div data-pdf-block className="ml-auto mt-4 w-full max-w-[300px] text-[12.5px]">
       {rows.map((row) => row.strong ? (
         <div key={row.label} className="mt-2 flex items-center justify-between rounded-md px-4 py-3 text-white" style={{ background: BRAND_BLUE }}>
           <span className="text-[12px] font-bold uppercase leading-none tracking-wider">{row.label}</span>
           <span className="text-[17px] font-black leading-none tabular-nums">{row.value}</span>
         </div>
       ) : (
-        <div key={row.label} className="flex justify-between border-b border-gray-100 px-1 py-1.5">
-          <span className="text-gray-500">{row.label}</span>
-          <span className={`tabular-nums ${row.accent ? "font-bold" : "font-medium text-gray-800"}`} style={row.accent ? { color: BRAND_RED } : undefined}>{row.value}</span>
+        <div key={row.label} className="flex justify-between border-b border-gray-200 px-1 py-1">
+          <span className="text-gray-700">{row.label}</span>
+          <span className={`tabular-nums ${row.accent ? "font-bold" : "font-semibold text-gray-900"}`} style={row.accent ? { color: BRAND_RED } : undefined}>{row.value}</span>
         </div>
       ))}
     </div>
@@ -100,17 +100,17 @@ export function DocTotals({ rows }: { rows: Array<{ label: string; value: string
 /** Notes, signatures and the shop's line at the bottom of the sheet. */
 export function DocumentFooter({ notes, signatures = ["Customer Signature", "For Madina Glass"] }: { notes?: React.ReactNode; signatures?: string[] }) {
   return (
-    <div data-pdf-block className="mt-10">
-      {notes && <div className="mb-8 rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-[11.5px] leading-relaxed text-gray-600">{notes}</div>}
+    <div data-pdf-block className="mt-6">
+      {notes && <div className="mb-5 rounded-md border border-gray-200 bg-gray-50 px-4 py-2.5 text-[11.5px] leading-relaxed text-gray-700">{notes}</div>}
       <div className="grid grid-cols-2 gap-16">
         {signatures.map((label) => (
           <div key={label} className="text-center">
-            <div className="h-12 border-b border-gray-400" />
-            <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{label}</p>
+            <div className="h-9 border-b border-gray-500" />
+            <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-700">{label}</p>
           </div>
         ))}
       </div>
-      <div className="mt-8 border-t border-gray-200 pt-3 text-center text-[10.5px] text-gray-400">
+      <div className="mt-4 border-t border-gray-200 pt-2 text-center text-[10.5px] text-gray-600">
         {COMPANY.tagline} · {COMPANY.phone}
       </div>
     </div>

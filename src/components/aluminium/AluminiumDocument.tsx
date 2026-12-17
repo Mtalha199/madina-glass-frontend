@@ -53,7 +53,7 @@ const sizeText = (w: DocWindow) => `${inch(w.width)} × ${inch(w.height)}`;
 
 function Parties({ doc, label, showPhone = true, right }: { doc: AluminiumDoc; label: string; showPhone?: boolean; right?: React.ReactNode }) {
   return (
-    <div data-pdf-block className="mt-6 grid grid-cols-2 gap-8">
+    <div data-pdf-block className="mt-4 grid grid-cols-2 gap-8">
       <DocBlock label={label}>
         <p className="text-[15px] font-bold text-gray-900">{doc.customer.name}</p>
         {showPhone && doc.customer.phone && <p>{doc.customer.phone}</p>}
@@ -80,13 +80,23 @@ function SpecStrip({ doc, withCode = false }: { doc: AluminiumDoc; withCode?: bo
   ] as Array<[string, string]>).filter(([, value]) => value);
   if (!cells.length) return null;
   return (
-    <div data-pdf-block className="mt-5 grid rounded-md border border-gray-200" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))`, background: TINT }}>
+    <div data-pdf-block className="mt-3 grid rounded-md border border-gray-200" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))`, background: TINT }}>
       {cells.map(([label, value], i) => (
-        <div key={label} className={`px-3 py-2 ${i ? "border-l border-gray-200" : ""}`}>
-          <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-gray-400">{label}</p>
+        <div key={label} className={`px-3 py-1.5 ${i ? "border-l border-gray-200" : ""}`}>
+          <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-gray-600">{label}</p>
           <p className="mt-0.5 text-[12px] font-semibold text-gray-900">{value}</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Left of the totals: the quotation note (drafts) above the rate per sq ft. */
+function TotalsAside({ doc, note }: { doc: AluminiumDoc; note?: string }) {
+  return (
+    <div className="flex flex-col gap-3 self-stretch justify-end">
+      {note && <p className="text-[11.5px] leading-relaxed text-gray-700">{note}</p>}
+      <RatePerSqft doc={doc} />
     </div>
   );
 }
@@ -95,8 +105,8 @@ function RatePerSqft({ doc }: { doc: AluminiumDoc }) {
   if (doc.totalSqft <= 0) return null;
   return (
     <div className="rounded-md border border-gray-200 px-4 py-3 text-[12px]" style={{ background: TINT }}>
-      <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-gray-400">Rate per square foot</p>
-      <p className="mt-1 text-gray-700">
+      <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-gray-600">Rate per square foot</p>
+      <p className="mt-1 text-gray-800">
         {docMoney(doc.total)} ÷ {sqft(doc.totalSqft)} sq ft = <span className="text-[14px] font-bold text-gray-900">Rs. {round2(doc.ratePerSqft).toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
       </p>
     </div>
@@ -113,7 +123,7 @@ function chargeRows(doc: AluminiumDoc, aluminiumLabel: string) {
     ...(doc.glassCharge > 0 ? [{ label: `Glass${glassNote}`, value: docMoney(doc.glassCharge) }] : []),
     ...(doc.rent > 0 ? [{ label: "Rent", value: docMoney(doc.rent) }] : []),
     ...(doc.carriage > 0 ? [{ label: "Carriage / other", value: docMoney(doc.carriage) }] : []),
-    ...(doc.discount > 0 ? [{ label: "Discount", value: `− ${docMoney(doc.discount)}` }] : []),
+    ...(doc.discount > 0 ? [{ label: doc.discountPercent > 0 ? `Discount (${round2(doc.discountPercent)}% on aluminium)` : "Discount", value: `− ${docMoney(doc.discount)}` }] : []),
     { label: "Total Amount", value: docMoney(doc.total), strong: true },
   ];
 }
@@ -134,19 +144,19 @@ function DraftNote() {
 // Customer documents
 // ---------------------------------------------------------------------------
 
-function QuotationDrawings({ doc }: { doc: AluminiumDoc }) {
+function QuotationDrawings({ doc, note }: { doc: AluminiumDoc; note?: string }) {
   return <>
     <Parties doc={doc} label="Prepared for" />
     <SpecStrip doc={doc} />
     <DocSectionTitle note="Sizes in inches">Windows & doors</DocSectionTitle>
     {doc.windows.length ? (
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-3">
         {doc.windows.map((w) => (
           <div key={w.no} data-pdf-block className="flex flex-col rounded-md border border-gray-200">
-            <div className="flex flex-1 items-center justify-center px-3 pb-2 pt-4">
-              <WindowElevation drawing={w.drawing} width={w.width} height={w.height} maxWidth={280} maxHeight={170} />
+            <div className="flex flex-1 items-center justify-center px-3 pb-1.5 pt-3">
+              <WindowElevation drawing={w.drawing} width={w.width} height={w.height} maxWidth={260} maxHeight={135} />
             </div>
-            <div className="border-t border-gray-200 px-4 py-2.5" style={{ background: TINT }}>
+            <div className="border-t border-gray-200 px-4 py-2" style={{ background: TINT }}>
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-[13px] font-bold text-gray-900">{w.no}) {w.layout}</p>
                 {w.quantity > 1 && <span className="text-[12px] font-bold" style={{ color: BRAND_BLUE }}>× {w.quantity}</span>}
@@ -157,8 +167,8 @@ function QuotationDrawings({ doc }: { doc: AluminiumDoc }) {
         ))}
       </div>
     ) : <Empty>No window sizes saved for this quotation.</Empty>}
-    <div data-pdf-block className="mt-6 grid grid-cols-2 items-end gap-6">
-      <RatePerSqft doc={doc} />
+    <div data-pdf-block className="mt-4 grid grid-cols-2 items-end gap-6">
+      <TotalsAside doc={doc} note={note} />
       <DocTotals rows={chargeRows(doc, "Aluminium work")} />
     </div>
   </>;
@@ -177,7 +187,7 @@ function WindowsTable({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean 
       <tbody>
         {doc.groups.map((group) => (
           <React.Fragment key={group.layout}>
-            {doc.groups.length > 1 && (
+            {!drawings && doc.groups.length > 1 && (
               <tr style={{ background: TINT_STRONG }}>
                 <td colSpan={4} className={`${docTd} font-bold text-gray-900`}>{group.layout}</td>
                 <td className={`${docTd} ${docNum} font-bold text-gray-900`}>{sqft(group.sqft)}</td>
@@ -185,11 +195,11 @@ function WindowsTable({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean 
             )}
             {group.windows.map((w) => (
               <tr key={w.no}>
-                <td className={`${docTd} text-gray-400`}>{w.no}</td>
+                <td className={`${docTd} text-gray-600`}>{w.no}</td>
                 <td className={docTd}>
                   {drawings ? (
-                    <span className="flex items-center gap-4 py-1">
-                      <span className="w-[150px] shrink-0"><WindowElevation drawing={w.drawing} width={w.width} height={w.height} maxWidth={130} maxHeight={80} dimensions={false} /></span>
+                    <span className="flex items-center gap-4">
+                      <span className="flex w-[84px] shrink-0 justify-center"><WindowElevation drawing={w.drawing} width={w.width} height={w.height} maxWidth={80} maxHeight={38} dimensions={false} /></span>
                       <span className="font-medium text-gray-900">{w.layout}</span>
                     </span>
                   ) : <span className="font-medium text-gray-900">{w.layout}</span>}
@@ -202,7 +212,7 @@ function WindowsTable({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean 
           </React.Fragment>
         ))}
         <tr style={{ background: TINT }}>
-          <td colSpan={4} className={`${docTd} text-gray-700`}>
+          <td colSpan={4} className={`${docTd} text-gray-800`}>
             {doc.spec.glass || doc.spec.glass2
               ? <><span className="font-bold text-gray-900">Glass:</span> {[doc.spec.glass, doc.spec.glass2].filter(Boolean).join(" + ")} · </>
               : null}
@@ -215,7 +225,7 @@ function WindowsTable({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean 
   );
 }
 
-function QuotationDetailed({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean }) {
+function QuotationDetailed({ doc, drawings, note }: { doc: AluminiumDoc; drawings: boolean; note?: string }) {
   return <>
     <Parties doc={doc} label="Prepared for" />
     <SpecStrip doc={doc} />
@@ -232,8 +242,8 @@ function QuotationDetailed({ doc, drawings }: { doc: AluminiumDoc; drawings: boo
         <tbody>
           {doc.materials.map((m, i) => (
             <tr key={`${m.profile}-${m.detail}-${m.rate}`}>
-              <td className={`${docTd} text-gray-400`}>{i + 1}</td>
-              <td className={docTd}><span className="font-medium text-gray-900">{m.profile}</span>{m.detail && <span className="ml-2 text-[11px] text-gray-500">{m.detail}</span>}</td>
+              <td className={`${docTd} text-gray-600`}>{i + 1}</td>
+              <td className={docTd}><span className="font-medium text-gray-900">{m.profile}</span>{m.detail && <span className="ml-2 text-[11px] text-gray-600">{m.detail}</span>}</td>
               <td className={`${docTd} ${docNum}`}>{foot(m.feet)}</td>
               <td className={`${docTd} ${docNum}`}>{docMoney(m.rate)}</td>
               <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{docMoney(m.value)}</td>
@@ -243,8 +253,8 @@ function QuotationDetailed({ doc, drawings }: { doc: AluminiumDoc; drawings: boo
       </table>
     </>}
 
-    <div data-pdf-block className="mt-6 grid grid-cols-2 items-end gap-6">
-      <RatePerSqft doc={doc} />
+    <div data-pdf-block className="mt-4 grid grid-cols-2 items-end gap-6">
+      <TotalsAside doc={doc} note={note} />
       <DocTotals rows={chargeRows(doc, "Total aluminium")} />
     </div>
   </>;
@@ -424,7 +434,7 @@ function OrderSheet({ doc, toBuyOnly }: { doc: AluminiumDoc; toBuyOnly: boolean 
         <tbody>
           {lines.map((l, i) => (
             <tr key={l.profile}>
-              <td className={`${docTd} text-gray-400`}>{i + 1}</td>
+              <td className={`${docTd} text-gray-600`}>{i + 1}</td>
               <td className={docTd}>
                 <span className="font-bold text-gray-900">{l.profile}</span>
                 {!toBuyOnly && <span className="block text-[10.5px] text-gray-500">{[l.inStock && `${l.inStock} in stock`, l.toBuy && `${l.toBuy} to buy`].filter(Boolean).join(" · ")}</span>}
@@ -513,6 +523,7 @@ export default function AluminiumDocumentModal({ isOpen, onClose, quotation, inv
   const date = current.id === "CUSTOMER" ? invoice?.createdAt || quotation?.createdAt : quotation?.createdAt || invoice?.createdAt;
   const fileName = (id: string) => `${number}-${(ALUMINIUM_COPIES.find((c) => c.id === id)?.label || id).replace(/[^a-z0-9]+/gi, "-")}`;
   const workshop = current.id === "LABOUR" || current.id === "BARS";
+  const quoteNote = confirmed ? undefined : "This is a quotation, not a bill. Prices may change if sizes or materials change.";
 
   // Downloads started from the list: wait until the sheet is on screen.
   useEffect(() => {
@@ -561,8 +572,8 @@ export default function AluminiumDocumentModal({ isOpen, onClose, quotation, inv
           <DocumentHeader title={current.title} number={number} date={date} />
           {!confirmed && (workshop || current.id === "ORDER") && <DraftNote />}
 
-          {current.id === "DRAWINGS" && <QuotationDrawings doc={doc} />}
-          {current.id === "QUOTATION" && <QuotationDetailed doc={doc} drawings={quoteDrawings} />}
+          {current.id === "DRAWINGS" && <QuotationDrawings doc={doc} note={quoteNote} />}
+          {current.id === "QUOTATION" && <QuotationDetailed doc={doc} drawings={quoteDrawings} note={quoteNote} />}
           {current.id === "CUSTOMER" && <CustomerInvoice doc={doc} />}
           {current.id === "LABOUR" && <CuttingSheet doc={doc} drawings={cuttingDrawings} />}
           {current.id === "BARS" && <BarPlan doc={doc} />}
@@ -570,9 +581,6 @@ export default function AluminiumDocumentModal({ isOpen, onClose, quotation, inv
 
           <DocumentFooter
             signatures={workshop ? ["Cut by", "Checked by"] : current.id === "ORDER" ? ["Ordered by", "Received by"] : ["Customer Signature", "For Madina Glass"]}
-            notes={!confirmed && (current.id === "DRAWINGS" || current.id === "QUOTATION")
-              ? "This is a quotation, not a bill. Prices may change if sizes or materials change."
-              : undefined}
           />
         </DocumentSheet>
       )}

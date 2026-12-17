@@ -5,6 +5,13 @@ const A4_WIDTH_PX = 794; // 210 mm at 96 dpi
 const A4_HEIGHT_PX = 1123; // 297 mm at 96 dpi
 const PAGE_TOP_PX = 36; // top margin on pages after the first
 const PAGE_BOTTOM_PX = 40; // room for the page number
+// A sheet up to this much taller than one page is shrunk to fit on it, so a
+// quotation that just runs over is not split for its last few lines. Text
+// stays at least ~87% of its size; anything longer flows onto more pages.
+const FIT_ONE_PAGE = 1.15;
+// Print uses the page margin from globals.css (@page 10 mm): 190 × 277 mm.
+const PRINT_WIDTH_PX = 718;
+const PRINT_HEIGHT_PX = 1040;
 
 async function waitForImages(root: HTMLElement) {
   await Promise.all(Array.from(root.querySelectorAll("img")).map((img) =>
@@ -12,10 +19,16 @@ async function waitForImages(root: HTMLElement) {
 }
 
 /**
- * Save the sheet as an A4 PDF. Long documents continue on new pages, and
- * pages break between table rows or blocks, never through the middle of one.
+ * Save the sheet as an A4 PDF. It fits on one page when it can; longer
+ * documents continue on new pages, breaking between table rows or blocks,
+ * never through the middle of one.
  */
 export async function downloadSheetPdf(sheet: HTMLElement, filename: string) {
+  const pdf = await buildSheetPdf(sheet);
+  pdf.save(filename.endsWith(".pdf") ? filename : `${filename}.pdf`);
+}
+
+export async function buildSheetPdf(sheet: HTMLElement) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
 
   const clone = sheet.cloneNode(true) as HTMLElement;
@@ -44,8 +57,21 @@ export async function downloadSheetPdf(sheet: HTMLElement, filename: string) {
       .filter((y) => y > 0 && y < height)
       .sort((a, b) => a - b);
 
-    const scale = 2;
+    // 3× and lossless PNG keep small text sharp and dark on paper.
+    const scale = 3;
     const canvas = await html2canvas(clone, { scale, backgroundColor: "#ffffff", useCORS: true, width: A4_WIDTH_PX, height, windowWidth: A4_WIDTH_PX, windowHeight: height });
+
+    const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const mmPerPx = pageWidth / A4_WIDTH_PX;
+
+    if (height <= A4_HEIGHT_PX * FIT_ONE_PAGE) {
+      const fit = Math.min(1, A4_HEIGHT_PX / height);
+      const w = pageWidth * fit;
+      pdf.addImage(canvas, "PNG", (pageWidth - w) / 2, 0, w, height * mmPerPx * fit, undefined, "FAST");
+      return pdf;
+    }
 
     // Work out each page's slice in CSS pixels.
     const slices: Array<[number, number]> = [];
@@ -61,10 +87,6 @@ export async function downloadSheetPdf(sheet: HTMLElement, filename: string) {
       start = end;
     }
 
-    const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const mmPerPx = pageWidth / A4_WIDTH_PX;
     slices.forEach(([from, to], index) => {
       const part = document.createElement("canvas");
       part.width = canvas.width;
@@ -76,14 +98,14 @@ export async function downloadSheetPdf(sheet: HTMLElement, filename: string) {
       ctx.drawImage(canvas, 0, -from * scale);
       if (index > 0) pdf.addPage();
       const y = index > 0 ? PAGE_TOP_PX * mmPerPx : 0;
-      pdf.addImage(part.toDataURL("image/jpeg", 0.88), "JPEG", 0, y, pageWidth, (to - from) * mmPerPx, undefined, "FAST");
+      pdf.addImage(part, "PNG", 0, y, pageWidth, (to - from) * mmPerPx, undefined, "FAST");
       if (slices.length > 1) {
         pdf.setFontSize(8);
-        pdf.setTextColor(150);
+        pdf.setTextColor(90);
         pdf.text(`Page ${index + 1} of ${slices.length}`, pageWidth / 2, pageHeight - 6, { align: "center" });
       }
     });
-    pdf.save(filename.endsWith(".pdf") ? filename : `${filename}.pdf`);
+    return pdf;
   } finally {
     metricsFix.remove();
     clone.remove();
@@ -98,6 +120,14 @@ export function printSheet(sheet: HTMLElement) {
   root.id = rootId;
   root.innerHTML = sheet.outerHTML;
   document.body.appendChild(root);
+  // Same rule as the PDF: shrink a sheet that only just runs over one page.
+  const probe = sheet.cloneNode(true) as HTMLElement;
+  probe.removeAttribute("id");
+  Object.assign(probe.style, { position: "fixed", left: "-10000px", top: "0", width: `${PRINT_WIDTH_PX}px`, maxWidth: "none", padding: "0", margin: "0" });
+  document.body.appendChild(probe);
+  const printHeight = probe.scrollHeight;
+  probe.remove();
+  if (printHeight > PRINT_HEIGHT_PX && printHeight <= PRINT_HEIGHT_PX * FIT_ONE_PAGE) root.style.zoom = String(PRINT_HEIGHT_PX / printHeight);
   document.body.classList.add("printing-doc");
   const cleanup = () => {
     document.body.classList.remove("printing-doc");

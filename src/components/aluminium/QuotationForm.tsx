@@ -19,7 +19,7 @@ type QuotePayload = {
   cuttingPlan?: Array<{ profileName: string; stockEntryId: number | null; lengthInches: number; remainingInches: number; shortageReason?: string; minimumPurchaseLengthInches?: number; cuts: Array<{ role: string; lengthInches: number; actualLengthInches?: number; billingLengthInches?: number }> }>;
   customerId: number; customerName: string; customerPhone: string; customerAddress: string;
   windowTypeId: number; width: number; height: number; dimensionUnit: string;
-  discount: number; carriage: number; paidAmount: number; remarks: string;
+  discount: number; discountPercent?: number | null; carriage: number; paidAmount: number; remarks: string;
   hardware?: number; labour?: number; rent?: number; glassRate?: number; glassSqft?: number; glassCharge?: number;
   billValue: number; subtotal: number; balance: number;
   items: Array<{ stockEntryId: number; quantity: number; rate: number; value: number; type: string; length: string; thickness?: string; finish?: string; available: number; shortage: number }>;
@@ -37,7 +37,17 @@ const designFromSettings = (settings: QuotationSettings): WindowDesign => ({
 });
 const money = (value: number) =>`Rs. ${Number(value || 0).toLocaleString()}`;
 const sqftText = (value: number) => Number(value.toFixed(2)).toLocaleString();
-const defaults = () => ({ customerId: '', customerName: '', customerPhone: '', customerAddress: '', windowTypeId: '', width: 0, height: 0, dimensionUnit: 'in', discount: 0, carriage: 0, paidAmount: 0, remarks: '', hardware: 0, labour: 0, glassRate: 0, rent: 0 });
+const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
+const percentText = (value: number) => `${Number(round2(value).toFixed(2))}%`;
+/** Discount % of a saved quotation; older drafts saved a rupee discount instead. */
+const savedPercent = (data: QuotePayload) => data.discountPercent ?? (data.discount > 0 && data.subtotal > 0 ? round2(data.discount / data.subtotal * 100) : 0);
+/** Same sum as the server: the % comes off the aluminium only. */
+const withDiscount = (quote: QuotePayload, percent: number): QuotePayload => {
+  const discount = round2(quote.subtotal * percent / 100);
+  const billValue = round2(quote.billValue + quote.discount - discount);
+  return { ...quote, discountPercent: percent, discount, billValue, balance: round2(billValue - quote.paidAmount) };
+};
+const defaults = () => ({ customerId: '', customerName: '', customerPhone: '', customerAddress: '', windowTypeId: '', width: 0, height: 0, dimensionUnit: 'in', discountPercent: 0, carriage: 0, paidAmount: 0, remarks: '', hardware: 0, labour: 0, glassRate: 0, rent: 0 });
 const message = (error: unknown) => {
   const value = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
   return Array.isArray(value) ? value.join(', ') : value || 'Unable to complete this action. Please try again.';
@@ -70,7 +80,7 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     setDesign(data?.design || emptyDesign());
     setCustomerQuery(data ? customerLabel({ id: data.customerId, name: data.customerName, phone: data.customerPhone }) : '');
     setForm(data ? { customerId: String(data.customerId), customerName: data.customerName, customerPhone: data.customerPhone, customerAddress: data.customerAddress, windowTypeId: String(data.windowTypeId), width: data.width, height: data.height, dimensionUnit: data.dimensionUnit,
-      discount: data.discount, carriage: data.carriage, paidAmount: data.paidAmount, remarks: data.remarks,
+      discountPercent: savedPercent(data), carriage: data.carriage, paidAmount: data.paidAmount, remarks: data.remarks,
       hardware: data.hardware || 0, labour: data.labour || 0, glassRate: data.glassRate || 0, rent: data.rent || 0 } : defaults());
     setLines(data ? data.items.map((item) => ({ stockEntryId: String(item.stockEntryId), quantity: item.quantity })) : [{ stockEntryId: '', quantity: 1 }]);
     let cancelled = false;
@@ -133,6 +143,12 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     // override so the new type's own plus/minus rules apply.
     if (next.windowTypeId !== undefined && next.windowTypeId !== form.windowTypeId) setDesign((current) => ({ ...current, outerAdjustmentInches: undefined, palaHeightAdjustmentInches: undefined, palaWidthAdjustmentInches: undefined }));
     setForm((current) => ({ ...current, ...next })); setPreview(null);
+  };
+  // The discount only changes the totals, so the estimate stays and updates at once.
+  const discountValid = Number.isFinite(form.discountPercent) && form.discountPercent >= 0 && form.discountPercent <= 100;
+  const changeDiscount = (percent: number) => {
+    setForm((current) => ({ ...current, discountPercent: percent }));
+    setPreview((current) => current && Number.isFinite(percent) && percent >= 0 && percent <= 100 ? withDiscount(current, percent) : null);
   };
   const selectOrTypeCustomer = (value: string) => {
     setCustomerQuery(value);
@@ -211,7 +227,8 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
                 </div>
                 <div className="grid grid-cols-1 gap-4 border-t border-gray-100 pt-4 dark:border-gray-800 md:grid-cols-3">
                   <div><Label>Carriage / Other Charges (Rs.)</Label><Input type="number" min="0" value={form.carriage} onChange={(event) => change({ carriage: Number(event.target.value) })} /></div>
-                  <div><Label>Discount (Rs.)</Label><Input type="number" min="0" value={form.discount} onChange={(event) => change({ discount: Number(event.target.value) })} /></div>
+                  <div><Label>Discount (%)</Label><Input type="number" min="0" max="100" step={0.5} value={form.discountPercent} onChange={(event) => changeDiscount(Number(event.target.value))} />
+                    <p className={`mt-1 text-xs ${discountValid ? 'text-gray-500' : 'text-error-600'}`}>{!discountValid ? 'Enter 0 to 100' : preview && form.discountPercent > 0 ? <>{percentText(form.discountPercent)} of aluminium {money(preview.subtotal)} = <span className="font-medium text-gray-700 dark:text-gray-300">− {money(preview.discount)}</span></> : 'On the aluminium amount only'}</p></div>
                   <div><Label>Advance Paid (Rs.)</Label><Input type="number" min="0" value={form.paidAmount} onChange={(event) => change({ paidAmount: Number(event.target.value) })} /></div>
                 </div>
                 <div><Label>Remarks</Label><textarea rows={3} className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90" placeholder="Internal notes for this quotation (not printed for the customer)" value={form.remarks} onChange={(event) => change({ remarks: event.target.value })} /></div>
@@ -250,7 +267,7 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
                 {(preview.glassCharge || 0) > 0 && summaryRow(`Glass (${sqftText(preview.glassSqft || 0)} sq ft)`, money(preview.glassCharge || 0))}
                 {(preview.rent || 0) > 0 && summaryRow('Rent', money(preview.rent || 0))}
                 {preview.carriage > 0 && summaryRow('Carriage / other', money(preview.carriage))}
-                {preview.discount > 0 && summaryRow('Discount', `− ${money(preview.discount)}`)}
+                {preview.discount > 0 && summaryRow(preview.discountPercent ? `Discount (${percentText(preview.discountPercent)} on aluminium)` : 'Discount', `− ${money(preview.discount)}`)}
                 <div className="my-3 border-t border-gray-100 dark:border-gray-800" />
                 {summaryRow('Total', money(preview.billValue), true)}
                 {preview.paidAmount > 0 && summaryRow('Advance paid', money(preview.paidAmount))}
