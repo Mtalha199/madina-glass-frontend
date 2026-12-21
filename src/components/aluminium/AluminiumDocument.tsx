@@ -9,7 +9,7 @@ import {
 } from "@/components/documents/DocumentKit";
 import { downloadSheetPdf } from "@/components/documents/documentExport";
 import WindowElevation from "./WindowElevation";
-import { buildAluminiumDoc, foot, inch, round2, sqft, type AluminiumDoc, type DocWindow } from "./aluminiumDocData";
+import { buildAluminiumDoc, foot, inch, lengthLabel, round2, sqft, type AluminiumDoc, type DocWindow } from "./aluminiumDocData";
 import type { AluminiumQuotation } from "./QuotationForm";
 
 /**
@@ -33,6 +33,12 @@ export const ALUMINIUM_COPIES: Array<DocCopy & { id: AluminiumCopy; title: strin
   { id: "ORDER", group: "Purchase", label: "Aluminium Order", title: "Aluminium Order", hint: "Bars to order for each section, with rate per foot and amount." },
 ];
 const SHEET_ID = "aluminium-document-sheet";
+// What each copy shows when the quotation sells profiles by length (no windows).
+const LENGTH_SALE_HINTS: Partial<Record<AluminiumCopy, string>> = {
+  QUOTATION: "Each profile with its length, pieces, rate per foot and amount, then the total.",
+  CUSTOMER: "Each profile with its length and pieces, and the total amount only.",
+  LABOUR: "Each profile with the length and number of pieces to cut. No amounts.",
+};
 
 // Plain hex shades for the sheet (the PDF export cannot read CSS variables).
 const TINT = "#F2F6FB";
@@ -61,8 +67,10 @@ function Parties({ doc, label, showPhone = true, right }: { doc: AluminiumDoc; l
       </DocBlock>
       {right ?? (
         <DocBlock label="Work" align="right">
-          <p className="font-semibold text-gray-900">{doc.windowType || "Aluminium work"}</p>
-          <p>{doc.totalWindows} window{doc.totalWindows === 1 ? "" : "s"} · {sqft(doc.totalSqft)} sq ft</p>
+          <p className="font-semibold text-gray-900">{doc.lengthSale ? "Aluminium by length" : doc.windowType || "Aluminium work"}</p>
+          {doc.lengthSale
+            ? <p>{doc.totalPieces} piece{doc.totalPieces === 1 ? "" : "s"} · {foot(doc.totalLengthFeet)}</p>
+            : <p>{doc.totalWindows} window{doc.totalWindows === 1 ? "" : "s"} · {sqft(doc.totalSqft)} sq ft</p>}
         </DocBlock>
       )}
     </div>
@@ -225,7 +233,57 @@ function WindowsTable({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean 
   );
 }
 
+/**
+ * The lengths of a length sale. With money: feet, rate per foot and amount
+ * (the quotation). Without: profile, length and pieces only (the customer
+ * invoice and the cutting sheet).
+ */
+function LengthsTable({ doc, money }: { doc: AluminiumDoc; money: boolean }) {
+  const totalAmount = doc.lengthLines.reduce((sum, line) => sum + line.amount, 0);
+  return (
+    <table className={docTable}>
+      <thead><tr>
+        <th className={`${docTh} w-9`}>#</th><th className={docTh}>Section</th>
+        <th className={`${docTh} ${docNum}`}>Length</th><th className={`${docTh} ${docNum}`}>Pieces</th><th className={`${docTh} ${docNum}`}>Total ft</th>
+        {money && <><th className={`${docTh} ${docNum}`}>Rate / ft</th><th className={`${docTh} ${docNum}`}>Amount</th></>}
+      </tr></thead>
+      <tbody>
+        {doc.lengthLines.map((line) => (
+          <tr key={line.no}>
+            <td className={`${docTd} text-gray-600`}>{line.no}</td>
+            <td className={docTd}><span className="font-medium text-gray-900">{line.profile}</span>{line.detail && <span className="ml-2 text-[11px] text-gray-600">{line.detail}</span>}</td>
+            <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{lengthLabel(line.lengthInches)}</td>
+            <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{line.pieces}</td>
+            <td className={`${docTd} ${docNum}`}>{foot(line.feet)}</td>
+            {money && <><td className={`${docTd} ${docNum}`}>{docMoney(line.rate)}</td><td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{docMoney(line.amount)}</td></>}
+          </tr>
+        ))}
+        <tr style={{ background: TINT }}>
+          <td colSpan={3} className={`${docTd} font-bold text-gray-900`}>Total</td>
+          <td className={`${docTd} ${docNum} font-black text-gray-900`}>{doc.totalPieces}</td>
+          <td className={`${docTd} ${docNum} font-black text-gray-900`}>{foot(doc.totalLengthFeet)}</td>
+          {money && <><td className={docTd} /><td className={`${docTd} ${docNum} font-black text-gray-900`}>{docMoney(totalAmount)}</td></>}
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function LengthQuotation({ doc, note }: { doc: AluminiumDoc; note?: string }) {
+  return <>
+    <Parties doc={doc} label="Prepared for" />
+    <SpecStrip doc={doc} />
+    <DocSectionTitle note="Rates per running foot">Aluminium by length</DocSectionTitle>
+    {doc.lengthLines.length ? <LengthsTable doc={doc} money /> : <Empty>No lengths saved for this quotation.</Empty>}
+    <div data-pdf-block className="mt-4 grid grid-cols-2 items-end gap-6">
+      <TotalsAside doc={doc} note={note} />
+      <DocTotals rows={chargeRows(doc, "Total aluminium")} />
+    </div>
+  </>;
+}
+
 function QuotationDetailed({ doc, drawings, note }: { doc: AluminiumDoc; drawings: boolean; note?: string }) {
+  if (doc.lengthSale) return <LengthQuotation doc={doc} note={note} />;
   return <>
     <Parties doc={doc} label="Prepared for" />
     <SpecStrip doc={doc} />
@@ -261,6 +319,12 @@ function QuotationDetailed({ doc, drawings, note }: { doc: AluminiumDoc; drawing
 }
 
 function CustomerInvoice({ doc }: { doc: AluminiumDoc }) {
+  if (doc.lengthSale) return <>
+    <Parties doc={doc} label="Bill to" />
+    <DocSectionTitle>Aluminium by length</DocSectionTitle>
+    {doc.lengthLines.length ? <LengthsTable doc={doc} money={false} /> : <Empty>Aluminium as agreed.</Empty>}
+    <DocTotals rows={[{ label: "Total Amount", value: docMoney(doc.total), strong: true }]} />
+  </>;
   return <>
     <Parties doc={doc} label="Bill to" />
     <DocSectionTitle note="Sizes in inches · area in square feet">Windows & doors</DocSectionTitle>
@@ -274,6 +338,12 @@ function CustomerInvoice({ doc }: { doc: AluminiumDoc }) {
 // ---------------------------------------------------------------------------
 
 function CuttingSheet({ doc, drawings }: { doc: AluminiumDoc; drawings: boolean }) {
+  if (doc.lengthSale) return <>
+    <Parties doc={doc} label="Job for" showPhone={false} />
+    <SpecStrip doc={doc} withCode />
+    <DocSectionTitle note="See the Bar Cutting Plan for which bar each piece comes from">Pieces to cut</DocSectionTitle>
+    {doc.lengthLines.length ? <LengthsTable doc={doc} money={false} /> : <Empty>No lengths saved for this quotation.</Empty>}
+  </>;
   if (!doc.hasPlan) return <><Parties doc={doc} label="Job for" showPhone={false} /><Empty>This quotation has no saved cutting list. Open it, press Calculate and save it again.</Empty></>;
   return <>
     <Parties doc={doc} label="Job for" showPhone={false} />
@@ -335,7 +405,7 @@ function BarPlan({ doc }: { doc: AluminiumDoc }) {
         <p>{[doc.spec.colour, doc.spec.gauge].filter(Boolean).join(" · ")}</p>
       </DocBlock>
     } />
-    <DocSectionTitle note="Cut lengths in inches · [ ] = window number">Bars and pieces</DocSectionTitle>
+    <DocSectionTitle note={`Cut lengths in inches · [ ] = ${doc.lengthSale ? "line" : "window"} number`}>Bars and pieces</DocSectionTitle>
     <div className="space-y-5">
       {doc.profileBars.map((p) => (
         <div key={p.profile}>
@@ -515,9 +585,11 @@ export default function AluminiumDocumentModal({ isOpen, onClose, quotation, inv
   }, [isOpen, invoiceId, initialCopy, downloadRequest?.copy]);
 
   const confirmed = Boolean(invoiceId);
-  const copies = ALUMINIUM_COPIES.filter((c) => confirmed || !c.confirmedOnly);
-  const current = copies.find((c) => c.id === copy) || copies[0];
   const doc = useMemo(() => buildAluminiumDoc(quotation, invoice, windowTypes), [quotation, invoice, windowTypes]);
+  // A length sale has no windows to draw.
+  const copies = ALUMINIUM_COPIES.filter((c) => (confirmed || !c.confirmedOnly) && !(doc.lengthSale && c.id === "DRAWINGS"))
+    .map((c) => { const hint = doc.lengthSale ? LENGTH_SALE_HINTS[c.id] : undefined; return hint ? { ...c, hint } : c; });
+  const current = copies.find((c) => c.id === copy) || copies[0];
   const ready = isOpen && !loading && (!invoiceId || invoice);
   const number = current.id === "CUSTOMER" ? invoice?.invoiceNumber || "" : shortNumber(quotation?.quotationNumber || invoice?.invoiceNumber || "");
   const date = current.id === "CUSTOMER" ? invoice?.createdAt || quotation?.createdAt : quotation?.createdAt || invoice?.createdAt;
@@ -539,7 +611,8 @@ export default function AluminiumDocumentModal({ isOpen, onClose, quotation, inv
   if (!isOpen) return null;
 
   const status = invoice ? ({ PAID: "Paid", PARTIAL: "Partly paid", PENDING: "Unpaid", CANCELLED: "Cancelled" } as Record<string, string>)[invoice.status] || invoice.status : "Draft";
-  const options = current.id === "QUOTATION" ? <Toggle checked={quoteDrawings} onChange={setQuoteDrawings} label="Show drawings" />
+  const options = doc.lengthSale && (current.id === "QUOTATION" || current.id === "LABOUR") ? null
+    : current.id === "QUOTATION" ? <Toggle checked={quoteDrawings} onChange={setQuoteDrawings} label="Show drawings" />
     : current.id === "LABOUR" ? <Toggle checked={cuttingDrawings} onChange={setCuttingDrawings} label="Show drawings" />
     : current.id === "ORDER" ? <Toggle checked={toBuyOnly} onChange={setToBuyOnly} label="Only bars not in stock" />
     : null;

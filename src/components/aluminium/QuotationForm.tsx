@@ -11,6 +11,7 @@ import { customersApi } from '@/lib/api/customer';
 import WindowDesignFields, { emptyDesign, FormSection, selectClass, WindowDesign } from './WindowDesignFields';
 import WindowCuttingResult from './WindowCuttingResult';
 import { getOuterAdjustment } from '@/lib/aluminium-cutting-rules';
+import LengthSaleFields, { emptyLengthSale, lineInches, splitInches, type LengthSale } from './LengthSaleFields';
 
 type MaterialLine = { stockEntryId: string; quantity: number };
 type QuotePayload = {
@@ -18,7 +19,10 @@ type QuotePayload = {
   design?: WindowDesign;
   cuttingPlan?: Array<{ profileName: string; stockEntryId: number | null; lengthInches: number; remainingInches: number; shortageReason?: string; minimumPurchaseLengthInches?: number; cuts: Array<{ role: string; lengthInches: number; actualLengthInches?: number; billingLengthInches?: number }> }>;
   customerId: number; customerName: string; customerPhone: string; customerAddress: string;
-  windowTypeId: number; width: number; height: number; dimensionUnit: string;
+  windowTypeId: number | null; windowType?: string; width: number; height: number; dimensionUnit: string;
+  /** Profiles sold by length, with no window. */
+  saleType?: 'LENGTHS';
+  lengths?: Array<{ companyItemId: number; companyId?: number; profileName: string; thickness?: string; finish?: string; companyName?: string; lengthInches: number; quantity: number; rate: number; feet: number; value: number; companyRate?: number }>;
   discount: number; discountPercent?: number | null; carriage: number; paidAmount: number; remarks: string;
   hardware?: number; labour?: number; rent?: number; glassRate?: number; glassSqft?: number; glassCharge?: number;
   billValue: number; subtotal: number; balance: number;
@@ -27,6 +31,12 @@ type QuotePayload = {
 export type AluminiumQuotation = { id: number; quotationNumber: string; convertedInvoiceId: number | null; payload: QuotePayload; createdAt?: string; updatedAt?: string };
 // Settings give materials and profiles only. Cutting plus/minus is left
 // unset so it comes from the selected window type's rules.
+type Mode = 'WINDOWS' | 'LENGTHS';
+/** A saved length sale back into the form, keeping its quoted rates. */
+const lengthSaleFromSaved = (lines: NonNullable<QuotePayload['lengths']>): LengthSale => ({
+  companyId: lines[0]?.companyId || 0, color: lines[0]?.finish || '', gauge: lines[0]?.thickness || '',
+  lines: lines.map((line) => ({ companyItemId: line.companyItemId, ...splitInches(line.lengthInches), quantity: line.quantity, rate: String(line.rate) })),
+});
 const designFromSettings = (settings: QuotationSettings): WindowDesign => ({
   ...emptyDesign(),
   companyId: settings.companyId || 0,
@@ -60,7 +70,10 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
   const [customers, setCustomers] = useState<Array<{ id: number; name: string; phone: string; address?: string }>>([]);
   const [form, setForm] = useState(defaults());
   const [design, setDesign] = useState<WindowDesign>(emptyDesign());
-  const designMode = !quotation || Boolean(quotation.payload.design);
+  const [mode, setMode] = useState<Mode>('WINDOWS');
+  const [lengthSale, setLengthSale] = useState<LengthSale>(emptyLengthSale());
+  const lengthMode = mode === 'LENGTHS';
+  const designMode = !lengthMode && (!quotation || Boolean(quotation.payload.design));
   const [lines, setLines] = useState<MaterialLine[]>([{ stockEntryId: '', quantity: 1 }]);
   const [preview, setPreview] = useState<QuotePayload | null>(null);
   const [savedId, setSavedId] = useState<number | undefined>();
@@ -78,8 +91,10 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     setError(''); setPreview(null); setSavedId(quotation?.id);
     const data = quotation?.payload;
     setDesign(data?.design || emptyDesign());
+    setMode(data?.saleType === 'LENGTHS' ? 'LENGTHS' : 'WINDOWS');
+    setLengthSale(data?.lengths?.length ? lengthSaleFromSaved(data.lengths) : emptyLengthSale());
     setCustomerQuery(data ? customerLabel({ id: data.customerId, name: data.customerName, phone: data.customerPhone }) : '');
-    setForm(data ? { customerId: String(data.customerId), customerName: data.customerName, customerPhone: data.customerPhone, customerAddress: data.customerAddress, windowTypeId: String(data.windowTypeId), width: data.width, height: data.height, dimensionUnit: data.dimensionUnit,
+    setForm(data ? { customerId: String(data.customerId), customerName: data.customerName, customerPhone: data.customerPhone, customerAddress: data.customerAddress, windowTypeId: data.windowTypeId ? String(data.windowTypeId) : '', width: data.width, height: data.height, dimensionUnit: data.dimensionUnit,
       discountPercent: savedPercent(data), carriage: data.carriage, paidAmount: data.paidAmount, remarks: data.remarks,
       hardware: data.hardware || 0, labour: data.labour || 0, glassRate: data.glassRate || 0, rent: data.rent || 0 } : defaults());
     setLines(data ? data.items.map((item) => ({ stockEntryId: String(item.stockEntryId), quantity: item.quantity })) : [{ stockEntryId: '', quantity: 1 }]);
@@ -90,6 +105,7 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
     if (!quotation) aluminiumApi.getQuotationSettings().then((saved) => {
       if (cancelled || !saved) return;
       setDesign(designFromSettings(saved));
+      setLengthSale((current) => ({ ...current, companyId: saved.companyId || current.companyId, color: saved.aluminiumColor || current.color, gauge: saved.aluminiumGauge || current.gauge }));
       if (saved.windowTypeId && windowTypes.some((type) => type.id === saved.windowTypeId)) setForm((current) => ({ ...current, windowTypeId: String(saved.windowTypeId) }));
       setSettings(saved);
     }).catch(() => undefined);
@@ -103,6 +119,18 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
   }, [isOpen, quotation]);
 
   const payload = () => {
+    if (lengthMode) {
+      if (!form.customerId && (!form.customerName.trim() || !form.customerPhone.trim())) throw new Error('Select an existing customer or enter a new name and phone.');
+      if (lengthSale.lines.some((line) => !line.companyItemId || lineInches(line) <= 0 || !Number.isInteger(line.quantity) || line.quantity <= 0 || (line.rate !== '' && !(Number(line.rate) >= 0)))) {
+        throw new Error('For every length pick a profile, enter the length of one piece and a whole number of pieces.');
+      }
+      const customer = customers.find((row) => row.id === Number(form.customerId));
+      return { customerId: form.customerId ? Number(form.customerId) : undefined, invoiceType: 'CUSTOMER',
+        customerName: customer?.name || form.customerName.trim(), customerPhone: customer?.phone || form.customerPhone.trim(), customerAddress: customer?.address || form.customerAddress.trim(),
+        discountPercent: form.discountPercent, carriage: form.carriage, paidAmount: form.paidAmount, remarks: form.remarks,
+        hardware: form.hardware, labour: form.labour, rent: form.rent, glassRate: 0, items: [],
+        lengths: lengthSale.lines.map((line) => ({ companyItemId: line.companyItemId, lengthInches: Number(lineInches(line).toFixed(4)), quantity: line.quantity, ...(line.rate === '' ? {} : { rate: Number(line.rate) }) })) };
+    }
     if ((!form.customerId && (!form.customerName.trim() || !form.customerPhone.trim())) || !form.windowTypeId ||
       (designMode ? (!design.companyId || !design.aluminiumColor || !design.aluminiumGauge || !design.drawings.length || design.drawings.some((row) => row.width <= 0 || row.height <= 0 || !Number.isInteger(row.quantity) || row.quantity <= 0))
         : (form.width <= 0 || form.height <= 0 || !lines.length || lines.some((line) => !line.stockEntryId || !Number.isInteger(line.quantity) || line.quantity <= 0)))) {
@@ -160,9 +188,12 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
   const windowType = windowTypes.find((type) => type.id === Number(form.windowTypeId));
   const windowCount = designMode ? design.drawings.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0) : 0;
   const shortBars = preview ? preview.items.filter((item) => item.shortage > 0).length : 0;
+  // Windows and length sales are cut from bars and priced per foot; older quotations list whole pieces.
+  const byFeet = Boolean(preview?.design || preview?.saleType === 'LENGTHS');
+  const lengthPieces = lengthSale.lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
   const chargedFeet = preview?.cuttingPlan ? preview.cuttingPlan.reduce((sum, bin) => sum + bin.cuts.reduce((length, cut) => length + (cut.billingLengthInches ?? cut.lengthInches), 0), 0) / 12 : 0;
   // One row per profile instead of one per bar, for a readable estimate.
-  const materialRows = preview ? (preview.design ? Object.values(preview.items.reduce<Record<string, { name: string; bars: number; feet: number; rate: number; value: number; short: number }>>((rows, item) => {
+  const materialRows = preview ? (byFeet ? Object.values(preview.items.reduce<Record<string, { name: string; bars: number; feet: number; rate: number; value: number; short: number }>>((rows, item) => {
     const key = `${item.type}|${item.thickness}|${item.finish}|${item.rate}`;
     const row = rows[key] || (rows[key] = { name: [item.type, item.thickness, item.finish].filter(Boolean).join(' · '), bars: 0, feet: 0, rate: item.rate, value: 0, short: 0 });
     row.bars += 1; row.feet += Number(item.quantity) || 0; row.value += Number(item.value) || 0; row.short += item.shortage ? 1 : 0;
@@ -182,8 +213,15 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white">{quotation ? `Quotation ${quotation.quotationNumber}` : 'New Aluminium Quotation'}</h2>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${status === 'Draft' ? 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300' : 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400'}`}>{status}</span>
         </div>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          {!quotation && defaultsApplied ? <>Materials and profiles are filled in from <Link href="/admin/aluminium/quotation-settings" className="text-brand-500 hover:underline">Quotation Settings</Link>. Enter the customer and sizes, then calculate.</>
+        {!quotation && <div role="tablist" aria-label="What are you quoting?" className="mt-3 inline-flex rounded-lg bg-gray-100 p-1 dark:bg-white/5">
+          {([['WINDOWS', 'Windows & doors'], ['LENGTHS', 'Length sale']] as Array<[Mode, string]>).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={mode === key} disabled={busy} onClick={() => { setMode(key); setPreview(null); setError(''); }}
+              className={`rounded-md px-4 py-1.5 text-sm font-medium ${mode === key ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-800 dark:text-brand-400' : 'text-gray-600 hover:text-gray-900 dark:text-gray-400'}`}>{label}</button>
+          ))}
+        </div>}
+        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          {lengthMode && !quotation ? 'Sell aluminium profiles by length: pick the profile, enter the length and pieces, then calculate.'
+            : !quotation && defaultsApplied ? <>Materials and profiles are filled in from <Link href="/admin/aluminium/quotation-settings" className="text-brand-500 hover:underline">Quotation Settings</Link>. Enter the customer and sizes, then calculate.</>
             : !quotation ? <>Tip: set your usual materials in <Link href="/admin/aluminium/quotation-settings" className="text-brand-500 hover:underline">Quotation Settings</Link> to skip choosing them every time.</>
             : 'Drafts do not reserve stock. Confirming creates the invoice and deducts stock.'}
         </p>
@@ -200,7 +238,8 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
               </div>
             </FormSection>
 
-            {designMode ? <WindowDesignFields value={design} onChange={(value) => { setDesign(value); setPreview(null); }} windowType={windowType} windowTypeField={windowTypeField} materialsStep={3} />
+            {lengthMode ? <LengthSaleFields value={lengthSale} onChange={(value) => { setLengthSale(value); setPreview(null); }} step={2} />
+              : designMode ? <WindowDesignFields value={design} onChange={(value) => { setDesign(value); setPreview(null); }} windowType={windowType} windowTypeField={windowTypeField} materialsStep={3} />
               : <FormSection step={2} title="Window & Materials" description="This older quotation lists stock pieces directly.">
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
@@ -238,11 +277,11 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
             {preview && <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] sm:p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-semibold text-brand-500">Material Estimate</h3>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${shortBars ? 'bg-error-50 text-error-600 dark:bg-error-500/15' : 'bg-success-50 text-success-600 dark:bg-success-500/15'}`}>{shortBars ? `${shortBars} ${preview.design ? 'bars' : 'lines'} to purchase` : 'All in stock'}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${shortBars ? 'bg-error-50 text-error-600 dark:bg-error-500/15' : 'bg-success-50 text-success-600 dark:bg-success-500/15'}`}>{shortBars ? `${shortBars} ${byFeet ? 'bars' : 'lines'} to purchase` : 'All in stock'}</span>
               </div>
               <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-sm">
-                <thead><tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500 dark:border-gray-800"><th className="py-2 pr-3 font-medium">Profile</th><th className="px-3 py-2 text-right font-medium">{preview.design ? 'Bars' : 'Pieces'}</th>{preview.design && <th className="px-3 py-2 text-right font-medium">Feet charged</th>}<th className="px-3 py-2 text-right font-medium">{preview.design ? 'Rate / ft' : 'Rate'}</th><th className="px-3 py-2 text-right font-medium">Amount</th><th className="py-2 pl-3 text-right font-medium">Stock</th></tr></thead>
-                <tbody>{materialRows.map((row, index) => <tr key={index} className="border-b border-gray-100 last:border-0 dark:border-gray-800"><td className="py-3 pr-3 font-medium text-gray-800 dark:text-white/90">{row.name}</td><td className="px-3 py-3 text-right">{row.bars}</td>{preview.design && <td className="px-3 py-3 text-right">{row.feet.toFixed(2)}</td>}<td className="px-3 py-3 text-right">{money(row.rate)}</td><td className="px-3 py-3 text-right font-medium text-gray-800 dark:text-white/90">{money(row.value)}</td><td className={`py-3 pl-3 text-right text-xs font-medium ${row.short ? 'text-error-600' : 'text-success-600'}`}>{row.short ? `${row.short} short` : 'Available'}</td></tr>)}</tbody>
+                <thead><tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500 dark:border-gray-800"><th className="py-2 pr-3 font-medium">Profile</th><th className="px-3 py-2 text-right font-medium">{byFeet ? 'Bars' : 'Pieces'}</th>{byFeet && <th className="px-3 py-2 text-right font-medium">Feet charged</th>}<th className="px-3 py-2 text-right font-medium">{byFeet ? 'Rate / ft' : 'Rate'}</th><th className="px-3 py-2 text-right font-medium">Amount</th><th className="py-2 pl-3 text-right font-medium">Stock</th></tr></thead>
+                <tbody>{materialRows.map((row, index) => <tr key={index} className="border-b border-gray-100 last:border-0 dark:border-gray-800"><td className="py-3 pr-3 font-medium text-gray-800 dark:text-white/90">{row.name}</td><td className="px-3 py-3 text-right">{row.bars}</td>{byFeet && <td className="px-3 py-3 text-right">{row.feet.toFixed(2)}</td>}<td className="px-3 py-3 text-right">{money(row.rate)}</td><td className="px-3 py-3 text-right font-medium text-gray-800 dark:text-white/90">{money(row.value)}</td><td className={`py-3 pl-3 text-right text-xs font-medium ${row.short ? 'text-error-600' : 'text-success-600'}`}>{row.short ? `${row.short} short` : 'Available'}</td></tr>)}</tbody>
               </table></div>
               {preview.cuttingPlan && <details className="mt-5 rounded-xl border border-gray-200 dark:border-gray-800">
                 <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-700 dark:text-gray-300">Cutting list — every piece, bar and leftover</summary>
@@ -256,7 +295,8 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
               <h3 className="text-base font-semibold text-gray-900 dark:text-white">Quotation Summary</h3>
               <dl className="mt-4 space-y-2 border-b border-gray-100 pb-4 text-sm dark:border-gray-800">
                 <div className="flex justify-between gap-3"><dt className="text-gray-500">Customer</dt><dd className="truncate text-right font-medium text-gray-800 dark:text-white/90">{form.customerName.trim() || '—'}</dd></div>
-                <div className="flex justify-between gap-3"><dt className="text-gray-500">Type</dt><dd className="truncate text-right font-medium text-gray-800 dark:text-white/90">{windowType?.name || '—'}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-gray-500">Type</dt><dd className="truncate text-right font-medium text-gray-800 dark:text-white/90">{lengthMode ? 'Length sale' : windowType?.name || '—'}</dd></div>
+                {lengthMode && <div className="flex justify-between gap-3"><dt className="text-gray-500">Pieces</dt><dd className="font-medium text-gray-800 dark:text-white/90">{lengthPieces}</dd></div>}
                 {designMode && <div className="flex justify-between gap-3"><dt className="text-gray-500">Windows</dt><dd className="font-medium text-gray-800 dark:text-white/90">{windowCount}{design.withJali ? ' · with jali' : ''}</dd></div>}
                 {preview?.cuttingPlan && <div className="flex justify-between gap-3"><dt className="text-gray-500">Aluminium charged</dt><dd className="font-medium text-gray-800 dark:text-white/90">{chargedFeet.toFixed(2)} ft</dd></div>}
               </dl>
@@ -272,8 +312,8 @@ export default function QuotationForm({ isOpen, quotation, stockEntries, windowT
                 {summaryRow('Total', money(preview.billValue), true)}
                 {preview.paidAmount > 0 && summaryRow('Advance paid', money(preview.paidAmount))}
                 {summaryRow('Balance', money(preview.balance))}
-                <p className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${shortBars ? 'bg-error-50 text-error-600 dark:bg-error-500/15' : 'bg-success-50 text-success-600 dark:bg-success-500/15'}`}>{shortBars ? `${shortBars} ${preview.design ? 'bars' : 'lines'} not in stock — will be marked for purchase` : 'All material is in stock'}</p>
-              </div> : <p className="pt-4 text-sm text-gray-500">Enter sizes and press Calculate to see the amount.</p>}
+                <p className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${shortBars ? 'bg-error-50 text-error-600 dark:bg-error-500/15' : 'bg-success-50 text-success-600 dark:bg-success-500/15'}`}>{shortBars ? `${shortBars} ${byFeet ? 'bars' : 'lines'} not in stock — will be marked for purchase` : 'All material is in stock'}</p>
+              </div> : <p className="pt-4 text-sm text-gray-500">{lengthMode ? 'Enter the lengths' : 'Enter sizes'} and press Calculate to see the amount.</p>}
               <Button type="button" variant={preview ? 'outline' : 'primary'} className="mt-5 w-full" disabled={busy} onClick={() => void run('preview')}>{busy ? 'Calculating...' : preview ? 'Recalculate' : 'Calculate'}</Button>
             </div>
           </aside>

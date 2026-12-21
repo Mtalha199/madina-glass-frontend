@@ -29,6 +29,16 @@ export type WindowCuts = { window: DocWindow | null; perWindow: boolean; section
 export type DocBar = { lengthInches: number; wasteInches: number; fromStock: boolean; note?: string; cuts: Array<{ length: number; window: number | null; part: string }> };
 export type ProfileBars = { profile: string; finish: string; gauge: string; bars: DocBar[]; totalFeet: number; lengths: Array<{ feet: number; count: number }> };
 
+/** One line of a length sale: a profile sold by length. */
+export type DocLengthLine = { no: number; profile: string; detail: string; lengthInches: number; pieces: number; feet: number; rate: number; amount: number };
+
+/** 84 → "7 ft", 90 → "7 ft 6 in". */
+export const lengthLabel = (inches: number) => {
+  const feet = Math.floor(inches / 12 + 1e-9);
+  const rest = round2(inches - feet * 12);
+  return rest ? `${feet} ft ${rest} in` : `${feet} ft`;
+};
+
 export type OrderLine = {
   profile: string; gauge: string; lengths: Array<{ feet: number; count: number }>; bars: number; totalFeet: number;
   rate: number; amount: number; inStock: number; toBuy: number; lengthMissing: boolean;
@@ -38,7 +48,7 @@ type Cut = { role: string; lengthInches: number; drawingIndex?: number };
 type Bin = { profileName: string; lengthInches: number; remainingInches: number; stockEntryId: number | null; shortageReason?: string; thickness?: string; finish?: string; cuts: Cut[] };
 type Item = { type: string; quantity: number; rate: number; value: number; thickness?: string; finish?: string; companyName?: string };
 
-const partName = (role: string) => PROFILE_LABELS[role as keyof typeof PROFILE_LABELS] || role;
+const partName = (role: string) => PROFILE_LABELS[role as keyof typeof PROFILE_LABELS] || (role === "length" ? "Piece" : role);
 
 /** "17 ft × 1, 6 ft × 1" style summary of bar lengths. */
 function lengthSummary(bars: Array<{ lengthInches: number }>) {
@@ -77,15 +87,26 @@ export function buildAluminiumDoc(quotation: AluminiumQuotation | null | undefin
     group.sqft += w.sqft;
   }
 
+  // ---- Length sale -------------------------------------------------------------
+  const lengthSale = p?.saleType === "LENGTHS";
+  const lengthLines: DocLengthLine[] = (p?.lengths || []).map((line, index) => ({
+    no: index + 1, profile: line.profileName, detail: [line.finish, line.thickness].filter(Boolean).join(" · "),
+    lengthInches: Number(line.lengthInches), pieces: Number(line.quantity), feet: Number(line.feet), rate: Number(line.rate), amount: Number(line.value),
+  }));
+  const totalPieces = lengthLines.reduce((sum, line) => sum + line.pieces, 0);
+  const totalLengthFeet = round2(lengthLines.reduce((sum, line) => sum + line.feet, 0));
+  // One colour and gauge for the whole sale is shown once at the top.
+  const only = (values: Array<string | undefined>) => { const set = [...new Set(values.filter(Boolean))]; return set.length === 1 ? set[0] as string : ""; };
+
   // ---- Specification ---------------------------------------------------------
   const companyName = items.find((i) => i.companyName)?.companyName || "";
   const glass = [design?.glassColor, design?.glassGauge].filter(Boolean).join(" ");
   const glass2 = [design?.glass2Color, design?.glass2Gauge].filter(Boolean).join(" ");
   const spec = {
     company: companyName,
-    colour: design?.aluminiumColor || "",
+    colour: design?.aluminiumColor || (lengthSale ? only((p?.lengths || []).map((line) => line.finish)) : ""),
     code: design?.colorCode || "",
-    gauge: design?.aluminiumGauge || "",
+    gauge: design?.aluminiumGauge || (lengthSale ? only((p?.lengths || []).map((line) => line.thickness)) : ""),
     glass,
     glass2: glass2 && glass2 !== glass ? glass2 : "",
     jali: Boolean(design?.withJali),
@@ -169,7 +190,9 @@ export function buildAluminiumDoc(quotation: AluminiumQuotation | null | undefin
   }
 
   const order: OrderLine[] = profileBars.map((row) => {
-    const rate = Number(items.find((item) => item.type === row.profile)?.rate || 0);
+    // A length sale may have a changed customer rate; the order is bought at the company's rate.
+    const companyRate = lengthSale ? p?.lengths?.find((line) => line.profileName === row.profile)?.companyRate : undefined;
+    const rate = Number(companyRate ?? items.find((item) => item.type === row.profile)?.rate ?? 0);
     return {
       profile: row.profile, gauge: row.gauge, lengths: row.lengths, bars: row.bars.length, totalFeet: row.totalFeet,
       rate, amount: round2(row.totalFeet * rate),
@@ -190,6 +213,7 @@ export function buildAluminiumDoc(quotation: AluminiumQuotation | null | undefin
     windows, groups, totalSqft, totalWindows,
     spec, materials, subtotal, discount, discountPercent, carriage, hardware, labour, glassCharge, glassRate, rent, total, ratePerSqft,
     windowCuts, profileBars, order,
+    lengthSale, lengthLines, totalPieces, totalLengthFeet,
     hasDesign: Boolean(design),
     hasPlan: plan.length > 0,
   };

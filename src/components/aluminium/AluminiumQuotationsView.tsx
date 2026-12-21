@@ -131,6 +131,14 @@ function DownloadMenu({ onDownload }: { onDownload: (mode: InvoiceMode) => void 
   </>;
 }
 
+/** "Length sale · D-26, D-29 · 3 pcs · 32 ft" for a quotation that sells profiles by length. */
+function lengthSummary(lines: Array<{ profileName: string; quantity: number; feet: number }>) {
+  const names = [...new Set(lines.map((line) => line.profileName))];
+  const pieces = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+  const feet = Math.round(lines.reduce((sum, line) => sum + Number(line.feet || 0), 0) * 100) / 100;
+  return ["Length sale", names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", "), `${pieces} pc${pieces === 1 ? "" : "s"}`, `${feet} ft`].filter(Boolean).join(" · ");
+}
+
 export default function AluminiumQuotationsView({ quotations, invoices, windowTypes, deletingId, onCreate, onEdit, onDelete, onView, onViewQuotation, onDownload }: {
   quotations: AluminiumQuotation[];
   invoices: AluminiumInvoice[];
@@ -163,7 +171,7 @@ export default function AluminiumQuotationsView({ quotations, invoices, windowTy
         number: quote.quotationNumber,
         customerName: p.customerName,
         customerPhone: p.customerPhone,
-        windowSummary: [typeName(p.windowTypeId), sizeText].filter(Boolean).join(" · "),
+        windowSummary: p.saleType === "LENGTHS" ? lengthSummary(p.lengths || []) : [typeName(p.windowTypeId ?? undefined), sizeText].filter(Boolean).join(" · "),
         date: quote.updatedAt || quote.createdAt || invoice?.createdAt,
         total: Number(invoice?.billValue ?? p.billValue ?? 0),
         balance: quote.convertedInvoiceId ? Number(invoice?.balance ?? p.balance ?? 0) : null,
