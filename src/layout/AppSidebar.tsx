@@ -17,6 +17,7 @@ import {
   LockIcon,
   PageIcon,
   PlugInIcon,
+  DollarLineIcon,
 } from "../icons/index";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -53,6 +54,26 @@ const navSections: NavSection[] = [
   {
     title: "Main",
     items: [{ icon: <GridIcon />, name: "Dashboard", path: "/admin/dashboard" }],
+  },
+  {
+    title: "Roznamcha",
+    items: [
+      {
+        icon: <DollarLineIcon />,
+        name: "Roznamcha",
+        permission: "roznamcha.view",
+        subItems: [
+          { name: "Dashboard", path: "/admin/roznamcha", permission: "roznamcha.view" },
+          { name: "Add Transaction", path: "/admin/roznamcha/new", permission: "roznamcha.create" },
+          { name: "Daily Register", path: "/admin/roznamcha/register", permission: "roznamcha.view" },
+          { name: "Expenses", path: "/admin/roznamcha/expenses", permission: "roznamcha.view" },
+          { name: "Expense Categories", path: "/admin/roznamcha/categories", permission: "roznamcha.view" },
+          { name: "Cash & Bank", path: "/admin/roznamcha/accounts", permission: "roznamcha.view" },
+          { name: "Party Ledger", path: "/admin/roznamcha/parties", permission: "roznamcha.view" },
+          { name: "Reports", path: "/admin/roznamcha/reports", permission: "roznamcha.view" },
+        ],
+      },
+    ],
   },
   {
     title: "Aluminium",
