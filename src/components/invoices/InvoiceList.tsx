@@ -11,6 +11,7 @@ import ViewInvoiceModal from "./ViewInvoiceModal";
 import EditInvoiceModal from "./EditInvoiceModal";
 import ConfirmModal from "../common/ConfirmModal";
 import { HorizontaLDots } from "@/icons";
+import { usePermissions } from "@/context/PermissionsContext";
 
 export default function InvoicesList({
   refreshTrigger,
@@ -19,7 +20,7 @@ export default function InvoicesList({
   refreshTrigger: number;
   filterType?: "ALL" | "CUSTOMER" | "WALKIN";
 }) {
-  const [invoices, setInvoices] = useState([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,6 +36,9 @@ export default function InvoicesList({
   const [printRequest, setPrintRequest] = useState<{ key: number; mode: "QUOTATION" | "CUSTOMER" | "LABOUR" } | null>(null);
   const [downloadRequest, setDownloadRequest] = useState<{ key: number; mode: "QUOTATION" | "CUSTOMER" | "LABOUR" } | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const { hasPermission } = usePermissions();
+  const canUpdate = hasPermission("invoice.update");
+  const canDelete = hasPermission("invoice.delete");
 
   const handleView = (id: number) => {
     setSelectedInvoiceId(id);
@@ -229,6 +233,7 @@ export default function InvoicesList({
           className="fixed z-[120] w-[220px] rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark py-1"
           style={{ top: actionMenu.top, left: actionMenu.left }}
         >
+          {canUpdate && (
           <button
             type="button"
             onClick={() => {
@@ -239,6 +244,7 @@ export default function InvoicesList({
           >
             Edit
           </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -269,6 +275,7 @@ export default function InvoicesList({
           >
             Download Labour Copy
           </button>
+          {canUpdate && (
           <button
             type="button"
             onClick={() => {
@@ -291,6 +298,8 @@ export default function InvoicesList({
                 ? "Mark as Not Delivered"
                 : "Mark as Delivered"}
           </button>
+          )}
+          {canDelete && (
           <button
             type="button"
             onClick={() => {
@@ -301,6 +310,7 @@ export default function InvoicesList({
           >
             Delete
           </button>
+          )}
         </div>
       )}
 

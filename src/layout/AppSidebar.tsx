@@ -98,11 +98,11 @@ const navSections: NavSection[] = [
       {
         icon: <CrmIcon />,
         name: "Glass Invoices",
-        permission: "adminUser.view",
+        permission: "invoice.view",
         subItems: [
-          { name: "All Invoices", path: "/admin/invoice", permission: "adminUser.view" },
-          { name: "Customer Invoices", path: "/admin/invoice/customer", permission: "adminUser.view" },
-          { name: "Walk-In Invoices", path: "/admin/invoice/walkin", permission: "adminUser.view" },
+          { name: "All Invoices", path: "/admin/invoice", permission: "invoice.view" },
+          { name: "Customer Invoices", path: "/admin/invoice/customer", permission: "invoice.view" },
+          { name: "Walk-In Invoices", path: "/admin/invoice/walkin", permission: "invoice.view" },
         ],
       },
       { icon: <DocsIcon />, name: "Glass Estimates", path: "/admin/estimate" },

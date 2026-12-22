@@ -10,8 +10,11 @@ import ViewEstimateModal from "./ViewEstimateModal";
 import ConfirmModal from "../common/ConfirmModal";
 import ConvertEstimateModal from "./ConvertEstimateModal";
 import EditEstimateModal from "./EditEstimateModal";
+import { usePermissions } from "@/context/PermissionsContext";
 
 export default function EstimatesList({ refreshTrigger }: { refreshTrigger: number }) {
+  // Converting makes a glass invoice.
+  const canConvert = usePermissions().hasPermission("invoice.create");
   const [estimates, setEstimates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +127,7 @@ export default function EstimatesList({ refreshTrigger }: { refreshTrigger: numb
                       {est.status !== "CONVERTED" && (
                         <button className="text-blue-600 hover:underline" onClick={() => handleEdit(est.id)}>Edit</button>
                       )}
-                      {est.status !== "CONVERTED" && (
+                      {est.status !== "CONVERTED" && canConvert && (
                         <button className="text-green-600 hover:underline" onClick={() => handleConvert(est.id)}>Convert</button>
                       )}
                       <button className="text-red-600 hover:underline" onClick={() => setEstimateToDelete({ id: est.id, estimateNumber: est.estimateNumber })}>Delete</button>
