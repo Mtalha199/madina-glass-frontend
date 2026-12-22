@@ -71,6 +71,7 @@ const navSections: NavSection[] = [
           { name: "Cash & Bank", path: "/admin/roznamcha/accounts", permission: "roznamcha.view" },
           { name: "Party Ledger", path: "/admin/roznamcha/parties", permission: "roznamcha.view" },
           { name: "Reports", path: "/admin/roznamcha/reports", permission: "roznamcha.view" },
+          { name: "Manage Roznamchas", path: "/admin/roznamcha/manage", permission: "roznamcha.manage" },
         ],
       },
     ],

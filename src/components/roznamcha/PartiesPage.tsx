@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { roznamchaApi, errorText, type EntryKind, type PartyLedger, type PartySummary, type PartyType } from "@/lib/api/roznamcha";
 import { EntryDetailModal, EntryModal } from "./EntryModals";
+import { useRoznamchaBook } from "./BookContext";
 import { PrintableReport, downloadExcel, downloadPdf, type ExportTable } from "./exports";
 import {
   Card,
@@ -119,6 +120,7 @@ function LedgerView({ type, id, onBack }: { type: PartyType; id: number; onBack:
   }, [load]);
 
   const isCustomer = type === "CUSTOMER";
+  const severalBooks = (useRoznamchaBook()?.books.length || 0) > 1;
   const balance = ledger?.totals.balance || 0;
   const status = owed(type, balance);
   const openable = (ref: string) => /^(RZ|PAY)-\d+$/.test(ref);
@@ -129,7 +131,7 @@ function LedgerView({ type, id, onBack }: { type: PartyType; id: number; onBack:
       ? [{ label: "Date" }, { label: "Details" }, { label: "Bill / Refund", numeric: true }, { label: "Received", numeric: true }, { label: "Balance", numeric: true }]
       : [{ label: "Date" }, { label: "Details" }, { label: "Bill (owed)", numeric: true }, { label: "Paid", numeric: true }, { label: "Received", numeric: true }, { label: "Balance", numeric: true }],
     rows: ledger.rows.map((r) => isCustomer
-      ? [fmtDate(r.date), `${ROW_LABEL[r.type] || r.type} · ${r.ref}${r.description && r.description !== r.ref ? ` — ${r.description}` : ""}`, r.debit || null, r.credit || null, r.balance]
+      ? [fmtDate(r.date), `${ROW_LABEL[r.type] || r.type}${r.ref ? ` · ${r.ref}` : ""}${r.description && r.description !== r.ref ? ` — ${r.description}` : ""}`, r.debit || null, r.credit || null, r.balance]
       : [fmtDate(r.date), `${KIND_LABEL[r.type as EntryKind] || r.type} · ${r.ref}${r.description ? ` — ${r.description}` : ""}`, r.billed || null, r.paid || null, r.received || null, r.balance]),
   } : null;
   const fileName = ledger ? `ledger-${ledger.party.name.replace(/\W+/g, "-").toLowerCase()}` : "ledger";
@@ -167,7 +169,13 @@ function LedgerView({ type, id, onBack }: { type: PartyType; id: number; onBack:
             ))}
           </div>
 
-          <Card padded={false} title="Ledger" description={isCustomer ? "Glass and aluminium invoices, payments and refunds. Payments added here or on the customer page are the same record." : "Click a row to see or change it."}>
+          <Card
+            padded={false}
+            title="Ledger"
+            description={isCustomer
+              ? `Glass and aluminium invoices, payments and refunds. Payments added here or on the customer page are the same record.${severalBooks ? " Payments taken in another Roznamcha count in the balance; their details stay in that Roznamcha." : ""}`
+              : "Click a row to see or change it."}
+          >
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px]">
                 <thead className="border-y border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-white/[0.02]">
@@ -200,7 +208,7 @@ function LedgerView({ type, id, onBack }: { type: PartyType; id: number; onBack:
                       <td className={`${td} whitespace-nowrap`}>{fmtDate(r.date)}</td>
                       <td className={td}>
                         <span className="font-medium">{isCustomer ? ROW_LABEL[r.type] || r.type : KIND_LABEL[r.type as EntryKind] || r.type}</span>
-                        <span className="ml-2 font-mono text-xs text-gray-500">{r.ref}</span>
+                        {r.ref && <span className="ml-2 font-mono text-xs text-gray-500">{r.ref}</span>}
                         {(r.description && r.description !== r.ref) || r.method ? (
                           <div className="text-xs text-gray-500">{[r.description !== r.ref ? r.description : null, r.method && r.method !== "INVOICE" ? METHOD_LABEL[r.method] || r.method : null, r.accountName].filter(Boolean).join(" · ")}</div>
                         ) : null}
@@ -291,6 +299,7 @@ export default function PartiesPage() {
 
   const own = type === "SUPPLIER" || type === "LABOUR" || type === "OTHER";
   const isCustomer = type === "CUSTOMER";
+  const severalBooks = (useRoznamchaBook()?.books.length || 0) > 1;
   const totalOwed = rows.reduce((s, r) => s + (r.balance > 0 ? r.balance : 0), 0);
 
   return (
@@ -328,8 +337,8 @@ export default function PartiesPage() {
                   <tr>
                     <th className={th}>Name</th>
                     <th className={`${th} text-right`}>{isCustomer ? "Invoiced" : "Bills"}</th>
-                    <th className={`${th} text-right`}>Received</th>
-                    <th className={`${th} text-right`}>{isCustomer ? "Refunded" : "Paid"}</th>
+                    <th className={`${th} text-right`}>{isCustomer && severalBooks ? "Received here" : "Received"}</th>
+                    <th className={`${th} text-right`}>{isCustomer ? (severalBooks ? "Refunded here" : "Refunded") : "Paid"}</th>
                     <th className={`${th} text-right`}>Balance</th>
                     <th className={th}>Last</th>
                     <th className={`${th} text-right`}></th>
@@ -360,6 +369,7 @@ export default function PartiesPage() {
               </table>
             </div>
           </Card>
+          {isCustomer && severalBooks && <p className="mt-3 text-xs text-gray-500">Received and refunded are this Roznamcha&apos;s. The balance is what the customer owes the whole shop, the same as on the customer page.</p>}
           {type === "COMPANY" && <p className="mt-3 text-xs text-gray-500">Companies come from Aluminium Setup. Add what you owe a company with &quot;Bill / amount owed&quot; in its ledger, then each payment reduces it.</p>}
         </>
       )}

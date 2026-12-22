@@ -1,6 +1,65 @@
+import type { AxiosRequestConfig } from "axios";
 import apiClient from "./config";
 
-/** Roznamcha (daily cashbook) API. Every figure comes from the server. */
+/**
+ * Roznamcha (daily cashbook) API. Every figure comes from the server.
+ *
+ * The shop can keep several Roznamchas. Every request carries the one that
+ * is open (X-Roznamcha-Id); the server checks the user may use it and only
+ * ever returns that Roznamcha's records.
+ */
+
+let openBookId: number | null = null;
+
+/** Sets the Roznamcha every following request works in (done by the Roznamcha layout). */
+export function setOpenRoznamcha(id: number | null) {
+  openBookId = id;
+}
+
+const bookHeaders = (): Record<string, string> => (openBookId ? { "X-Roznamcha-Id": String(openBookId) } : {});
+/** Request options with the open Roznamcha added. */
+const inBook = (options: AxiosRequestConfig = {}): AxiosRequestConfig => ({ ...options, headers: { ...((options.headers as Record<string, string>) || {}), ...bookHeaders() } });
+
+export interface RoznamchaBook {
+  id: number;
+  name: string;
+  description: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  /** Assigned to this user (admins can also open Roznamchas they are not in). */
+  isMember: boolean;
+}
+
+export interface BookMember {
+  id: number;
+  name: string;
+  email: string;
+  isActive: boolean;
+  roleName: string | null;
+}
+
+export interface BookDetail extends Omit<RoznamchaBook, "isMember"> {
+  createdAt: string;
+  members: BookMember[];
+  totals: {
+    accountCount: number;
+    cashBalance: number;
+    bankBalance: number;
+    totalBalance: number;
+    todayReceived: number;
+    todayPaid: number;
+    transactionCount: number;
+    lastDate: string | null;
+  };
+}
+
+export interface BookUser extends BookMember {
+  /** Their role can see the Roznamcha at all. */
+  canView: boolean;
+  /** Their role can manage every Roznamcha. */
+  canManage: boolean;
+  bookIds: number[];
+}
 
 export type EntryKind = "RECEIPT" | "PAYMENT" | "EXPENSE" | "TRANSFER" | "BILL";
 export type MovementKind = EntryKind | "OPENING";
@@ -135,6 +194,8 @@ export interface PartyLedger {
     description: string | null;
     method: string | null;
     accountName?: string | null;
+    /** Customers: a receipt or refund recorded in another Roznamcha (counted in the balance, details hidden). */
+    otherRoznamcha?: boolean;
     // Customers
     debit?: number;
     credit?: number;
@@ -186,44 +247,53 @@ const unwrap = <T,>(response: { data: any }): T => (response.data && "data" in r
 const clean = (params: Record<string, unknown>) => Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 
 export const roznamchaApi = {
-  summary: async (date?: string) => unwrap<DaySummary>(await apiClient.get("/roznamcha/summary", { params: clean({ date }) })),
+  summary: async (date?: string) => unwrap<DaySummary>(await apiClient.get("/roznamcha/summary", inBook({ params: clean({ date }) }))),
   register: async (params: { from: string; to: string; accountId?: string; kind?: string; method?: string; q?: string; includeCancelled?: boolean }) =>
-    unwrap<RegisterResult>(await apiClient.get("/roznamcha/register", { params: clean({ ...params, includeCancelled: params.includeCancelled ? "true" : undefined }) })),
-  report: async (params: { from: string; to: string; period: Period }) => unwrap<Report>(await apiClient.get("/roznamcha/reports", { params })),
+    unwrap<RegisterResult>(await apiClient.get("/roznamcha/register", inBook({ params: clean({ ...params, includeCancelled: params.includeCancelled ? "true" : undefined }) }))),
+  report: async (params: { from: string; to: string; period: Period }) => unwrap<Report>(await apiClient.get("/roznamcha/reports", inBook({ params }))),
 
-  createEntry: async (data: EntryInput) => unwrap<Movement>(await apiClient.post("/roznamcha/entries", data)),
-  getEntry: async (ref: string) => unwrap<EntryDetail>(await apiClient.get(`/roznamcha/entries/${encodeURIComponent(ref)}`)),
-  updateEntry: async (ref: string, data: EntryInput) => unwrap<Movement>(await apiClient.patch(`/roznamcha/entries/${encodeURIComponent(ref)}`, data)),
-  cancelEntry: async (ref: string, reason: string) => unwrap(await apiClient.post(`/roznamcha/entries/${encodeURIComponent(ref)}/cancel`, { reason })),
+  createEntry: async (data: EntryInput) => unwrap<Movement>(await apiClient.post("/roznamcha/entries", data, inBook())),
+  getEntry: async (ref: string) => unwrap<EntryDetail>(await apiClient.get(`/roznamcha/entries/${encodeURIComponent(ref)}`, inBook())),
+  updateEntry: async (ref: string, data: EntryInput) => unwrap<Movement>(await apiClient.patch(`/roznamcha/entries/${encodeURIComponent(ref)}`, data, inBook())),
+  cancelEntry: async (ref: string, reason: string) => unwrap(await apiClient.post(`/roznamcha/entries/${encodeURIComponent(ref)}/cancel`, { reason }, inBook())),
 
   uploadAttachment: async (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return unwrap<{ path: string; name: string; size: number }>(await apiClient.post("/roznamcha/attachments", form, { headers: { "Content-Type": "multipart/form-data" } }));
+    return unwrap<{ path: string; name: string; size: number }>(await apiClient.post("/roznamcha/attachments", form, inBook({ headers: { "Content-Type": "multipart/form-data" } })));
   },
   /** Opens a receipt picture in a new tab (the file needs the signed-in user's token). */
   openAttachment: async (path: string) => {
     const name = path.split("/").pop() || "";
-    const response = await apiClient.get(`/roznamcha/attachments/${encodeURIComponent(name)}`, { responseType: "blob" });
+    const response = await apiClient.get(`/roznamcha/attachments/${encodeURIComponent(name)}`, { ...inBook(), responseType: "blob" });
     const url = URL.createObjectURL(response.data as Blob);
     window.open(url, "_blank", "noopener");
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 
-  accounts: async () => unwrap<CashAccount[]>(await apiClient.get("/roznamcha/accounts")),
-  createAccount: async (data: Partial<CashAccount>) => unwrap<CashAccount>(await apiClient.post("/roznamcha/accounts", data)),
-  updateAccount: async (id: number, data: Partial<CashAccount>) => unwrap<CashAccount>(await apiClient.patch(`/roznamcha/accounts/${id}`, data)),
-  deleteAccount: async (id: number) => unwrap(await apiClient.delete(`/roznamcha/accounts/${id}`)),
+  accounts: async () => unwrap<CashAccount[]>(await apiClient.get("/roznamcha/accounts", inBook())),
+  createAccount: async (data: Partial<CashAccount>) => unwrap<CashAccount>(await apiClient.post("/roznamcha/accounts", data, inBook())),
+  updateAccount: async (id: number, data: Partial<CashAccount>) => unwrap<CashAccount>(await apiClient.patch(`/roznamcha/accounts/${id}`, data, inBook())),
+  deleteAccount: async (id: number) => unwrap(await apiClient.delete(`/roznamcha/accounts/${id}`, inBook())),
 
-  categories: async () => unwrap<Category[]>(await apiClient.get("/roznamcha/categories")),
-  createCategory: async (data: { name: string; isLabour?: boolean }) => unwrap<Category>(await apiClient.post("/roznamcha/categories", data)),
-  updateCategory: async (id: number, data: Partial<Pick<Category, "name" | "isLabour" | "isActive">>) => unwrap<Category>(await apiClient.patch(`/roznamcha/categories/${id}`, data)),
-  deleteCategory: async (id: number) => unwrap(await apiClient.delete(`/roznamcha/categories/${id}`)),
+  categories: async () => unwrap<Category[]>(await apiClient.get("/roznamcha/categories", inBook())),
+  createCategory: async (data: { name: string; isLabour?: boolean }) => unwrap<Category>(await apiClient.post("/roznamcha/categories", data, inBook())),
+  updateCategory: async (id: number, data: Partial<Pick<Category, "name" | "isLabour" | "isActive">>) => unwrap<Category>(await apiClient.patch(`/roznamcha/categories/${id}`, data, inBook())),
+  deleteCategory: async (id: number) => unwrap(await apiClient.delete(`/roznamcha/categories/${id}`, inBook())),
 
-  parties: async (type: PartyType) => unwrap<PartySummary[]>(await apiClient.get("/roznamcha/parties", { params: { type } })),
-  createParty: async (data: { kind: "SUPPLIER" | "LABOUR" | "OTHER"; name: string; phone?: string; notes?: string }) => unwrap(await apiClient.post("/roznamcha/parties", data)),
-  updateParty: async (id: number, data: { name?: string; phone?: string | null; notes?: string | null; isActive?: boolean }) => unwrap(await apiClient.patch(`/roznamcha/parties/${id}`, data)),
-  partyLedger: async (type: PartyType, id: number) => unwrap<PartyLedger>(await apiClient.get(`/roznamcha/parties/${type}/${id}/ledger`)),
+  parties: async (type: PartyType) => unwrap<PartySummary[]>(await apiClient.get("/roznamcha/parties", inBook({ params: { type } }))),
+  createParty: async (data: { kind: "SUPPLIER" | "LABOUR" | "OTHER"; name: string; phone?: string; notes?: string }) => unwrap(await apiClient.post("/roznamcha/parties", data, inBook())),
+  updateParty: async (id: number, data: { name?: string; phone?: string | null; notes?: string | null; isActive?: boolean }) => unwrap(await apiClient.patch(`/roznamcha/parties/${id}`, data, inBook())),
+  partyLedger: async (type: PartyType, id: number) => unwrap<PartyLedger>(await apiClient.get(`/roznamcha/parties/${type}/${id}/ledger`, inBook())),
+
+  // Roznamchas
+  myBooks: async () => unwrap<{ canManage: boolean; books: RoznamchaBook[] }>(await apiClient.get("/roznamcha/my-books")),
+  books: async () => unwrap<BookDetail[]>(await apiClient.get("/roznamcha/books")),
+  bookUsers: async () => unwrap<BookUser[]>(await apiClient.get("/roznamcha/books/users")),
+  createBook: async (data: { name: string; description?: string | null; openingCash: number; openingBank?: number | null; bankName?: string | null; openingDate?: string; memberIds?: number[] }) =>
+    unwrap<BookDetail>(await apiClient.post("/roznamcha/books", data)),
+  updateBook: async (id: number, data: { name?: string; description?: string | null; isActive?: boolean }) => unwrap<BookDetail>(await apiClient.patch(`/roznamcha/books/${id}`, data)),
+  setBookMembers: async (id: number, memberIds: number[]) => unwrap<BookDetail>(await apiClient.put(`/roznamcha/books/${id}/members`, { memberIds })),
 };
 
 /** The server's message for a failed request, in plain words. */

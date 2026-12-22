@@ -3,6 +3,7 @@
 import React, { forwardRef } from "react";
 import { DocSectionTitle, DocumentHeader, DocumentSheet, docNum, docTable, docTd, docTh } from "@/components/documents/DocumentKit";
 import { downloadSheetPdf } from "@/components/documents/documentExport";
+import { useRoznamchaBook } from "./BookContext";
 
 export type Cell = string | number | null | undefined;
 export interface ExportTable {
@@ -50,11 +51,16 @@ const fmt = (v: Cell, numeric?: boolean) => {
  */
 export const PrintableReport = forwardRef<HTMLDivElement, { id: string; title: string; number: string; subtitle?: string; summary?: [string, string][]; tables: ExportTable[] }>(
   function PrintableReport({ id, title, number, subtitle, summary, tables }, ref) {
+    // Every printed report says which Roznamcha it is from.
+    const state = useRoznamchaBook();
+    const book = state?.book;
+    const books = state?.books || [];
+    const line = [books.length > 1 && book ? `Roznamcha: ${book.name}` : null, subtitle].filter(Boolean).join(" · ");
     return (
       <div ref={ref} aria-hidden style={{ position: "fixed", left: -10000, top: 0, width: 794 }}>
         <DocumentSheet id={id}>
           <DocumentHeader title={title} number={number} date={new Date()} />
-          {subtitle && <p data-pdf-block className="mt-3 text-[12.5px] font-semibold text-gray-800">{subtitle}</p>}
+          {line && <p data-pdf-block className="mt-3 text-[12.5px] font-semibold text-gray-800">{line}</p>}
           {summary && summary.length > 0 && (
             <div data-pdf-block className="mt-3 grid grid-cols-3 gap-2">
               {summary.map(([label, value]) => (

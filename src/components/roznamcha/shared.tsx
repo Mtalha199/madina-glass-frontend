@@ -6,6 +6,7 @@ import React, { useCallback, useState } from "react";
 import Toast from "@/components/ui/toast/Toast";
 import { usePermissions } from "@/context/PermissionsContext";
 import { roznamchaApi, errorText, type MovementKind, type PartyType } from "@/lib/api/roznamcha";
+import { useRoznamchaBook } from "./BookContext";
 
 // ---------------------------------------------------------------- formatting
 
@@ -223,10 +224,12 @@ export function RoznamchaGate({ children, need = "roznamcha.view" }: { children:
 
 export function useCan() {
   const { hasPermission } = usePermissions();
+  // A closed Roznamcha can be looked at but not changed.
+  const open = useRoznamchaBook()?.book?.isActive !== false;
   return {
-    create: hasPermission("roznamcha.create"),
-    update: hasPermission("roznamcha.update"),
-    cancel: hasPermission("roznamcha.delete"),
+    create: open && hasPermission("roznamcha.create"),
+    update: open && hasPermission("roznamcha.update"),
+    cancel: open && hasPermission("roznamcha.delete"),
   };
 }
 
