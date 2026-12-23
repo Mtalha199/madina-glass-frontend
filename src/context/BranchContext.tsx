@@ -163,7 +163,8 @@ export function BranchSwitcher() {
       {branches.length > 1 ? (
         <select
           aria-label="Open branch"
-          className="h-10 max-w-[16rem] truncate rounded-lg border border-gray-300 bg-white px-3 pr-8 text-sm font-semibold text-gray-900 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          title={branch.name}
+          className="h-10 w-full min-w-0 max-w-[15rem] truncate sm:w-auto sm:max-w-[26rem] xl:max-w-[32rem] rounded-lg border border-gray-300 bg-white px-3 pr-8 text-sm font-semibold text-gray-900 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
           value={branch.id}
           onChange={(e) => switchTo(Number(e.target.value))}
         >
@@ -176,7 +177,7 @@ export function BranchSwitcher() {
           ))}
         </select>
       ) : (
-        <span className="truncate rounded-lg bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{branch.name}</span>
+        <span title={branch.name} className="max-w-[15rem] truncate sm:max-w-[26rem] xl:max-w-[32rem] rounded-lg bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{branch.name}</span>
       )}
     </div>
   );

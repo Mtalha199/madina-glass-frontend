@@ -52,10 +52,11 @@ export default function ViewEstimateModal({ isOpen, onClose, estimateId, printRe
     const thickness = thicknessRaw ? `${thicknessRaw}mm` : "";
     const shade = String(item?.glassShade || item?.glassType || "").trim();
     const name = String(item?.itemName || "").trim();
-    if (thickness && shade) return `${thickness} ${shade}`;
-    if (thickness) return thickness;
-    if (shade) return shade;
-    return name || "UNSPECIFIED";
+    const polish = item?.polish ? " · POLISH" : "";
+    if (thickness && shade) return `${thickness} ${shade}${polish}`;
+    if (thickness) return `${thickness}${polish}`;
+    if (shade) return `${shade}${polish}`;
+    return `${name || "UNSPECIFIED"}${polish}`;
   };
 
   const loadEstimate = async () => {
@@ -214,12 +215,15 @@ export default function ViewEstimateModal({ isOpen, onClose, estimateId, printRe
               return (
                 <tr key={`i-${row.index}`}>
                   <td className={`${docTd} text-gray-400`}>{item.SerialNum || (row.index ?? 0) + 1}</td>
-                  <td className={`${docTd} font-medium text-gray-900`}>{item.itemName}</td>
+                  <td className={`${docTd} font-medium text-gray-900`}>{item.itemName}{item.polish ? " + Polish" : ""}</td>
                   <td className={`${docTd} ${docNum}`}>{item.width}&quot; × {item.height}&quot;</td>
                   <td className={`${docTd} ${docNum} text-gray-500`}>{getStdSizeLabel(item)}</td>
                   <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{item.qtyPcs}</td>
                   <td className={`${docTd} ${docNum}`}>{Number(item.totalSqft || 0).toLocaleString()}</td>
-                  <td className={`${docTd} ${docNum}`}>{docMoney(item.rate)}</td>
+                  <td className={`${docTd} ${docNum}`}>
+                    {docMoney(item.rate)}
+                    {item.polish && Number(item.polishRate) > 0 && <div className="text-[10.5px] text-gray-500">+ polish {docMoney(item.polishRate)}</div>}
+                  </td>
                   <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{docMoney(item.value)}</td>
                 </tr>
               );
@@ -237,7 +241,7 @@ export default function ViewEstimateModal({ isOpen, onClose, estimateId, printRe
 
         <DocumentFooter
           notes={<>
-            {estimate.remarks && <p className="mb-1 whitespace-pre-line"><span className="font-semibold text-gray-700">Remarks: </span>{estimate.remarks}</p>}
+            {estimate.remarks && <p className="mb-1 whitespace-pre-line">{estimate.remarks}</p>}
             <p>This is a quotation, not a bill. Prices may change if sizes or glass type change.</p>
           </>}
         />

@@ -118,10 +118,12 @@ export default function ViewInvoiceModal({
     const thickness = thicknessRaw ? `${thicknessRaw}mm` : "";
     const shade = String(item?.glassShade || item?.glassType || "").trim();
     const name = String(item?.itemName || "").trim();
-    if (thickness && shade) return `${thickness} ${shade}`;
-    if (thickness) return thickness;
-    if (shade) return shade;
-    return name || "Glass";
+    // Polished pieces are listed apart, so the cutters see them and the bill shows them.
+    const polish = item?.polish ? " · POLISH" : "";
+    if (thickness && shade) return `${thickness} ${shade}${polish}`;
+    if (thickness) return `${thickness}${polish}`;
+    if (shade) return `${shade}${polish}`;
+    return `${name || "Glass"}${polish}`;
   };
 
   // Pieces grouped by glass (e.g. "5mm Clear"), in the order they were entered.
@@ -502,7 +504,12 @@ export default function ViewInvoiceModal({
                         {priced && <td className={`${docTd} ${docNum} text-gray-500`}>{item.standardSize || (item.SWidth && item.SHeight ? `${item.SWidth} × ${item.SHeight}` : "—")}</td>}
                         <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{Number(item.qtyPcs || 0)}</td>
                         {priced && <td className={`${docTd} ${docNum}`}>{Number(item.totalSqft || 0).toLocaleString()}</td>}
-                        {priced && <td className={`${docTd} ${docNum}`}>{docMoney(item.rate)}</td>}
+                        {priced && (
+                          <td className={`${docTd} ${docNum}`}>
+                            {docMoney(item.rate)}
+                            {item.polish && Number(item.polishRate) > 0 && <div className="text-[10.5px] text-gray-500">+ polish {docMoney(item.polishRate)}</div>}
+                          </td>
+                        )}
                         {priced && <td className={`${docTd} ${docNum} font-semibold text-gray-900`}>{docMoney(item.value)}</td>}
                       </tr>
                     ))}
@@ -535,7 +542,7 @@ export default function ViewInvoiceModal({
 
         <DocumentFooter
           signatures={copy === "LABOUR" ? ["Cut by", "Checked by"] : ["Customer Signature", "For Madina Glass"]}
-          notes={copy !== "LABOUR" && invoice.remarks ? <><span className="font-semibold text-gray-700">Remarks: </span><span className="whitespace-pre-line">{invoice.remarks}</span></> : undefined}
+          notes={copy !== "LABOUR" && invoice.remarks ? <span className="whitespace-pre-line">{invoice.remarks}</span> : undefined}
         />
       </DocumentSheet>
     </DocumentModal>

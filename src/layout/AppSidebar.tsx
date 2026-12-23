@@ -106,6 +106,7 @@ const navSections: NavSection[] = [
         ],
       },
       { icon: <DocsIcon />, name: "Glass Estimates", path: "/admin/estimate" },
+      { icon: <DollarLineIcon />, name: "Glass Rates", path: "/admin/glass-rates", permission: "glassRate.manage" },
     ],
   },
   {
