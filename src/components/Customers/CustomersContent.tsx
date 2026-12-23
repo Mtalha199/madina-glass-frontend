@@ -6,6 +6,28 @@ import { customersApi } from "@/lib/api/customer";
 import CustomerHistoryModal from "./CustomerHistoryModal";
 import ConfirmModal from "../common/ConfirmModal";
 
+/** Phone digits in one form: "+92 300-1234567" and "0300 1234567" both become "03001234567". */
+function phoneDigits(value: string) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.startsWith("92") && digits.length === 12 ? `0${digits.slice(2)}` : digits;
+}
+
+/** True when the customer's name, phone or address matches what was typed. */
+function matchesSearch(customer: any, query: string) {
+  const text = query.trim().toLowerCase();
+  if (!text) return true;
+  const words = text.split(/\s+/);
+  const haystack = `${customer.name || ""} ${customer.address || ""}`.toLowerCase();
+  if (words.every((word) => haystack.includes(word))) return true;
+  if (!/^[\d\s+()-]+$/.test(text)) return false;
+  const digits = text.replace(/\D/g, "");
+  if (digits.length < 3) return false;
+  // "0300…", "300…", "92300…" and "+92 300…" all find 0300…
+  const typed = [digits, digits.startsWith("92") ? digits.slice(2) : ""].map((d) => d.replace(/^0/, "")).filter((d) => d.length >= 3);
+  const phone = phoneDigits(customer.phone);
+  return typed.some((d) => phone.includes(d));
+}
+
 export default function CustomersContent({ filterType = "ALL" }: { filterType?: "ALL" | "PERMANENT" | "WALKIN" }) {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,6 +37,7 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
   const [customerToDelete, setCustomerToDelete] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   
   const handleViewHistory = (id: number) => {
     setSelectedCustomerId(id);
@@ -66,7 +89,7 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
     fetchCustomers();
   }, []);
 
-  const filteredCustomers = useMemo(() => {
+  const typeCustomers = useMemo(() => {
     if (filterType === "PERMANENT") {
       return customers.filter((c: any) => Number(c.permanentInvoices || 0) > 0);
     }
@@ -76,9 +99,11 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
     return customers;
   }, [customers, filterType]);
 
+  const filteredCustomers = useMemo(() => typeCustomers.filter((c: any) => matchesSearch(c, search)), [typeCustomers, search]);
+
   if (loading) return <Skeleton variant="rectangular" height={400} />;
   if (error) return <ResourceNotFound variant="error" title="Error" message={error} />;
-  if (filteredCustomers.length === 0) {
+  if (typeCustomers.length === 0) {
     const message =
       filterType === "PERMANENT"
         ? "No permanent customers found."
@@ -90,6 +115,26 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
+      <div className="flex flex-col gap-2 border-b border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+        <div className="relative w-full sm:max-w-md">
+          <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 fill-none stroke-gray-400" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, phone or address"
+            aria-label="Search customers"
+            className="h-11 w-full rounded-lg border border-gray-300 bg-transparent pl-10 pr-3.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
+          />
+        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          {search.trim() ? `${filteredCustomers.length} of ${typeCustomers.length} customers` : `${typeCustomers.length} customers`}
+        </p>
+      </div>
+      <div className="overflow-x-auto">
       <table className="w-full text-left">
         <thead className="bg-gray-50/50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
           <tr className="text-xs font-semibold uppercase text-gray-500">
@@ -135,8 +180,17 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
               </td>
             </tr>
           ))}
+          {filteredCustomers.length === 0 && (
+            <tr>
+              <td colSpan={6} className="px-6 py-10 text-center text-sm text-gray-500">
+                No customer matches &ldquo;{search.trim()}&rdquo;.{" "}
+                <button type="button" className="font-medium text-brand-500 hover:underline" onClick={() => setSearch("")}>Clear search</button>
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
+      </div>
       <CustomerHistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
