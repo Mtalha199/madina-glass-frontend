@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useCallback, useEffect, useState } from "react";
 import { roznamchaApi, errorText, type DaySummary, type EntryKind } from "@/lib/api/roznamcha";
 import RegisterTable from "./RegisterTable";
+import DayPicker from "./DayPicker";
 import { EntryDetailModal, EntryModal } from "./EntryModals";
 import {
   ACCOUNT_KIND_LABEL,
@@ -18,7 +19,6 @@ import {
   addDays,
   fmtDate,
   inputClass,
-  inlineInputClass,
   linkButton,
   money,
   outlineButton,
@@ -132,7 +132,7 @@ export default function RoznamchaDashboard() {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={outlineButton} onClick={() => setDate(addDays(date, -1))} aria-label="Previous day">←</button>
-            <input type="date" className={inlineInputClass} value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Day" />
+            <DayPicker value={date} max={today} onChange={setDate} />
             <button type="button" className={outlineButton} disabled={isToday} onClick={() => setDate(addDays(date, 1))} aria-label="Next day">→</button>
             {!isToday && <button type="button" className={outlineButton} onClick={() => setDate(today)}>Today</button>}
           </div>

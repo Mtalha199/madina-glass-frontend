@@ -377,6 +377,10 @@
 .flatpickr-day.prevMonthDay {
   @apply !text-gray-400;
 }
+.flatpickr-day.flatpickr-disabled,
+.flatpickr-day.flatpickr-disabled:hover {
+  @apply !cursor-not-allowed !border-transparent !bg-transparent !text-gray-300 dark:!text-gray-600;
+}
 
 .flatpickr-months > .flatpickr-month {
   background: none !important;
