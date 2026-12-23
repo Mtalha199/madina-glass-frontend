@@ -119,6 +119,8 @@ export default function RoznamchaDashboard() {
   const today = data?.today || todayPk();
   const isToday = date === today;
   const c = data?.cash;
+  const b = data?.bank;
+  const hasBank = !!b && !!data?.accounts.some((a) => a.kind !== "CASH");
   const dayWord = isToday ? "Today's" : "Day's";
 
   return (
@@ -152,16 +154,36 @@ export default function RoznamchaDashboard() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            <Kpi label={`${dayWord} opening cash`} value={money(c.opening)} footer="Cash in hand at the start of the day" />
-            <Kpi label="Cash received" value={money(c.received)} footer={data.allAccounts.received > c.received ? `${money(data.allAccounts.received)} with bank` : "Into the shop cash"} />
-            <Kpi label="Cash paid" value={money(c.paid)} footer="To companies, suppliers and others" />
-            <Kpi label="Expenses" value={money(c.expenses)} footer={data.allAccounts.expenses > c.expenses ? `${money(data.allAccounts.expenses)} with bank` : "Paid from cash"} />
-            <Kpi label={`${dayWord} closing cash`} value={money(c.closing)} tone={c.closing < 0 ? "danger" : "accent"} footer={c.closing < 0 ? "Below zero — check the entries or the opening cash" : "Should match the cash in the drawer"} />
-          </div>
+          <section aria-label="Cash" className="space-y-2">
+            {hasBank && <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Cash</h2>}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+              <Kpi label={`${dayWord} opening cash`} value={money(c.opening)} footer="Cash in hand at the start of the day" />
+              <Kpi label="Cash received" value={money(c.received)} footer={!hasBank && data.allAccounts.received > c.received ? `${money(data.allAccounts.received)} with bank` : "Into the shop cash"} />
+              <Kpi label="Cash paid" value={money(c.paid)} footer="To companies, suppliers and others" />
+              <Kpi label="Expenses" value={money(c.expenses)} footer={!hasBank && data.allAccounts.expenses > c.expenses ? `${money(data.allAccounts.expenses)} with bank` : "Paid from cash"} />
+              <Kpi label={`${dayWord} closing cash`} value={money(c.closing)} tone={c.closing < 0 ? "danger" : "accent"} footer={c.closing < 0 ? "Below zero — check the entries or the opening cash" : "Should match the cash in the drawer"} />
+            </div>
+          </section>
+
+          {hasBank && b && (
+            <section aria-label="Bank" className="space-y-2">
+              <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Bank &amp; other accounts</h2>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                <Kpi label={`${dayWord} opening bank`} value={money(b.opening)} footer="In the bank at the start of the day" />
+                <Kpi label="Received in bank" value={money(b.received)} footer={b.transfersIn > 0 ? `+ ${money(b.transfersIn)} moved in from cash` : "Bank, cheque and online payments"} />
+                <Kpi label="Paid from bank" value={money(b.paid)} footer={b.transfersOut > 0 ? `− ${money(b.transfersOut)} moved out to cash` : "To companies, suppliers and others"} />
+                <Kpi label="Bank expenses" value={money(b.expenses)} footer="Paid from the bank" />
+                <Kpi label={`${dayWord} closing bank`} value={money(b.closing)} tone={b.closing < 0 ? "danger" : "accent"} footer={b.closing < 0 ? "Below zero — check the entries or the opening balance" : "Should match the bank statement"} />
+              </div>
+            </section>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <Kpi label="Bank & other accounts" value={money(data.bankBalance)} footer={<Link href="/admin/roznamcha/accounts" className={linkButton}>See all accounts</Link>} />
+            {hasBank ? (
+              <Kpi label={`Cash + bank ${isToday ? "now" : "at day end"}`} value={money(Math.round((c.closing + data.bankBalance) * 100) / 100)} footer={<Link href="/admin/roznamcha/accounts" className={linkButton}>See all accounts</Link>} />
+            ) : (
+              <Kpi label="Bank & other accounts" value={money(data.bankBalance)} footer={<Link href="/admin/roznamcha/accounts" className={linkButton}>See all accounts</Link>} />
+            )}
             <Kpi label={`Transactions ${isToday ? "today" : "this day"}`} value={String(data.transactionCount)} footer={<Link href={`/admin/roznamcha/register?from=${date}&to=${date}`} className={linkButton}>Open in register</Link>} />
             <div className="rounded-2xl border border-gray-200 bg-white p-4 text-sm dark:border-gray-800 dark:bg-white/[0.03] sm:p-5">
               <p className="font-medium text-gray-600 dark:text-gray-400">How the closing cash is worked out</p>

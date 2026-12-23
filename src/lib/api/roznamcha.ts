@@ -133,11 +133,15 @@ export interface RegisterResult {
   rows: RegisterRow[];
 }
 
+export interface DayTotals { opening: number; received: number; paid: number; expenses: number; transfersIn: number; transfersOut: number; closing: number }
+
 export interface DaySummary {
   setupNeeded: boolean;
   today: string;
   date: string;
-  cash: { opening: number; received: number; paid: number; expenses: number; transfersIn: number; transfersOut: number; closing: number };
+  cash: DayTotals;
+  /** Bank and other non-cash accounts together. Missing from an older backend. */
+  bank?: DayTotals;
   bankBalance: number;
   accounts: { id: number; name: string; kind: AccountKind; opening: number; closing: number }[];
   allAccounts: { received: number; paid: number; expenses: number };
