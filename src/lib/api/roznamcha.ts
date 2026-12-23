@@ -130,6 +130,8 @@ export interface RegisterResult {
   closingBalance: number;
   totalReceived: number;
   totalPaid: number;
+  /** Money received (cash / bank), expenses and payments in the range; filters do not change these. */
+  summary?: { received: number; cashReceived: number; bankReceived: number; expenses: number; payments: number };
   rows: RegisterRow[];
 }
 

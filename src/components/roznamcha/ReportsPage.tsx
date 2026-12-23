@@ -15,7 +15,6 @@ import {
   RoznamchaTabs,
   addDays,
   fmtDate,
-  inputClass,
   money,
   outlineButton,
   selectClass,
@@ -23,6 +22,7 @@ import {
   th,
   todayPk,
 } from "./shared";
+import DayPicker from "./DayPicker";
 
 type Preset = "daily" | "weekly" | "monthly" | "year" | "custom";
 
@@ -149,8 +149,8 @@ export default function ReportsPage() {
           ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="From"><input type="date" className={inputClass} value={range.from} max={range.to} onChange={(e) => { if (e.target.value) { setPreset("custom"); setRange({ ...range, from: e.target.value }); } }} /></Field>
-          <Field label="To"><input type="date" className={inputClass} value={range.to} min={range.from} max={today} onChange={(e) => { if (e.target.value) { setPreset("custom"); setRange({ ...range, to: e.target.value }); } }} /></Field>
+          <Field label="From"><DayPicker label="From" value={range.from} max={range.to} format="j M Y" className="w-full" onChange={(day) => { setPreset("custom"); setRange((r) => ({ ...r, from: day })); }} /></Field>
+          <Field label="To"><DayPicker label="To" value={range.to} min={range.from} max={today} format="j M Y" className="w-full" onChange={(day) => { setPreset("custom"); setRange((r) => ({ ...r, to: day })); }} /></Field>
           <Field label="Group by">
             <select className={selectClass} value={range.period} onChange={(e) => setRange({ ...range, period: e.target.value as Period })}>
               <option value="day">Day</option>

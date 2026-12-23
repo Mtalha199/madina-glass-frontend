@@ -11,6 +11,7 @@ import {
   ErrorBox,
   Field,
   KIND_LABEL,
+  Kpi,
   METHOD_LABEL,
   PageTitle,
   RoznamchaGate,
@@ -26,6 +27,7 @@ import {
   useCan,
   useToast,
 } from "./shared";
+import DayPicker from "./DayPicker";
 
 const PRESETS = [
   { key: "today", label: "Today" },
@@ -160,8 +162,8 @@ export default function DailyRegister() {
           })}
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-          <Field label="From"><input type="date" className={inputClass} value={filters.from} max={filters.to} onChange={(e) => e.target.value && set({ from: e.target.value })} /></Field>
-          <Field label="To"><input type="date" className={inputClass} value={filters.to} min={filters.from} max={todayPk()} onChange={(e) => e.target.value && set({ to: e.target.value })} /></Field>
+          <Field label="From"><DayPicker label="From" value={filters.from} max={filters.to} format="j M Y" className="w-full" onChange={(day) => set({ from: day })} /></Field>
+          <Field label="To"><DayPicker label="To" value={filters.to} min={filters.from} max={todayPk()} format="j M Y" className="w-full" onChange={(day) => set({ to: day })} /></Field>
           <Field label="Account">
             <select className={selectClass} value={filters.accountId} onChange={(e) => set({ accountId: e.target.value })}>
               <option value="all">All accounts</option>
@@ -195,21 +197,21 @@ export default function DailyRegister() {
 
       <ErrorBox>{error}</ErrorBox>
 
-      {data && (
-        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            ["Opening balance", money(data.openingBalance)],
-            ["Received", money(data.totalReceived)],
-            ["Paid & expenses", money(data.totalPaid)],
-            ["Closing balance", money(data.closingBalance)],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-white/[0.03]">
-              <p className="text-xs font-medium text-gray-600 dark:text-gray-400">{label}</p>
-              <p className="mt-0.5 text-lg font-bold text-gray-900 dark:text-white">{value}</p>
-            </div>
-          ))}
-        </div>
-      )}
+      {data && (() => {
+        const sum = data.summary;
+        const isToday = filters.from === filters.to && filters.to === todayPk();
+        const word = isToday ? "Today's " : "";
+        const cap = (text: string) => (isToday ? text : text.charAt(0).toUpperCase() + text.slice(1));
+        return (
+          <div className={`mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5 ${loading ? "opacity-60" : ""}`}>
+            <Kpi label={`${word}${cap("total received")}`} value={money(sum?.received ?? data.totalReceived)} footer="Cash + bank" />
+            <Kpi label={`${word}${cap("cash received")}`} value={money(sum?.cashReceived ?? 0)} footer="Into the shop cash" />
+            <Kpi label={`${word}${cap("bank received")}`} value={money(sum?.bankReceived ?? 0)} footer="Bank, cheque and online" />
+            <Kpi label={`${word}${cap("expenses")}`} value={money(sum?.expenses ?? 0)} footer={sum && sum.payments > 0 ? `Also ${money(sum.payments)} paid to companies & suppliers` : "Shop expenses"} />
+            <Kpi label="Closing balance" value={money(data.closingBalance)} tone={data.closingBalance < 0 ? "danger" : "accent"} footer={`${scopeName} · opening ${money(data.openingBalance)}`} />
+          </div>
+        );
+      })()}
 
       <Card
         title={`${scopeName} · ${period}`}

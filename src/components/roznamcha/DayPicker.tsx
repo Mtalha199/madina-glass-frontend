@@ -6,10 +6,27 @@ import "flatpickr/dist/flatpickr.css";
 import { CalenderIcon } from "@/icons";
 
 /**
- * A day chosen from a calendar, not typed. Shows "Wed, 23 Dec 2026"; the value
- * stays YYYY-MM-DD. Days after `max` cannot be picked.
+ * A day chosen from a calendar, not typed. Shows "Wed, 23 Dec 2026" (or
+ * `format`); the value stays YYYY-MM-DD. Days before `min` or after `max`
+ * cannot be picked.
  */
-export default function DayPicker({ value, max, onChange, label = "Day" }: { value: string; max?: string; onChange: (day: string) => void; label?: string }) {
+export default function DayPicker({
+  value,
+  min,
+  max,
+  onChange,
+  label = "Day",
+  format = "D, j M Y",
+  className = "w-48",
+}: {
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (day: string) => void;
+  label?: string;
+  format?: string;
+  className?: string;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const picker = useRef<flatpickr.Instance | null>(null);
   const onChangeRef = useRef(onChange);
@@ -20,10 +37,11 @@ export default function DayPicker({ value, max, onChange, label = "Day" }: { val
     const instance = flatpickr(inputRef.current, {
       dateFormat: "Y-m-d",
       altInput: true,
-      altFormat: "D, j M Y",
+      altFormat: format,
       altInputClass:
         "h-11 w-full cursor-pointer rounded-lg border border-gray-300 bg-white pl-4 pr-10 text-sm font-medium text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800",
       defaultDate: value,
+      minDate: min,
       maxDate: max,
       disableMobile: true,
       monthSelectorType: "static",
@@ -42,6 +60,10 @@ export default function DayPicker({ value, max, onChange, label = "Day" }: { val
   }, []);
 
   useEffect(() => {
+    picker.current?.set("minDate", min || "");
+  }, [min]);
+
+  useEffect(() => {
     picker.current?.set("maxDate", max || "");
   }, [max]);
 
@@ -51,7 +73,7 @@ export default function DayPicker({ value, max, onChange, label = "Day" }: { val
   }, [value]);
 
   return (
-    <div className="relative w-48">
+    <div className={`relative ${className}`}>
       <input ref={inputRef} type="text" defaultValue={value} className="hidden" tabIndex={-1} aria-hidden="true" />
       <button
         type="button"
