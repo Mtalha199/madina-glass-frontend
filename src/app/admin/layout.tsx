@@ -5,6 +5,7 @@ import AppHeader from "@/layout/AppHeader";
 import AppSidebar from "@/layout/AppSidebar";
 import Backdrop from "@/layout/Backdrop";
 import { RouteGuard } from "@/lib/routes";
+import { BranchContent, BranchProvider } from "@/context/BranchContext";
 import { isAuthRoute } from "@/lib/routes/route-matcher";
 import { usePathname } from "next/navigation";
 import React from "react";
@@ -39,6 +40,7 @@ export default function AdminLayout({
   // For protected admin routes, show sidebar and header
   return (
     <RouteGuard>
+      <BranchProvider>
       <div className="min-h-screen xl:flex overflow-x-hidden w-full">
         {/* Sidebar and Backdrop */}
         <AppSidebar />
@@ -50,9 +52,12 @@ export default function AdminLayout({
           {/* Header */}
           <AppHeader />
           {/* Page Content */}
-          <div className="p-4 mx-auto max-w-screen-2xl md:p-6 w-full min-w-0 overflow-x-hidden">{children}</div>
+          <div className="p-4 mx-auto max-w-screen-2xl md:p-6 w-full min-w-0 overflow-x-hidden">
+            <BranchContent>{children}</BranchContent>
+          </div>
         </div>
       </div>
+      </BranchProvider>
     </RouteGuard>
   );
 }

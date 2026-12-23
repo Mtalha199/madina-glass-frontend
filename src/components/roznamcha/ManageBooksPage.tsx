@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { roznamchaApi, errorText, type BookDetail, type BookUser } from "@/lib/api/roznamcha";
+import { branchApi, type OldRecordsCounts, type OldRecordsStatus } from "@/lib/api/branch";
 import { useRoznamchaBook } from "./BookContext";
 import {
   Card,
@@ -20,6 +21,7 @@ import {
   money,
   outlineButton,
   primaryButton,
+  selectClass,
   textareaClass,
   todayPk,
   useToast,
@@ -42,7 +44,7 @@ function UserPicker({ users, selected, onChange }: { users: BookUser[]; selected
             <span className="block text-xs text-gray-500">
               {[u.roleName, u.email].filter(Boolean).join(" · ")}
               {u.canManage ? " · admin: can open every Roznamcha" : ""}
-              {!u.canView ? " · their role has no Roznamcha permission yet (turn it on in Roles & Permissions)" : ""}
+              {!u.canView ? " · no Roznamcha permission: uses this branch's glass and aluminium only" : ""}
             </span>
           </span>
         </label>
@@ -230,6 +232,125 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** What the old-records move covers, in the shop's words. */
+function countLines(c: OldRecordsCounts) {
+  return [
+    [c.glassInvoices, "glass invoice"],
+    [c.glassEstimates, "glass estimate"],
+    [c.aluminiumInvoices, "aluminium invoice"],
+    [c.aluminiumQuotations, "aluminium quotation"],
+    [c.stockEntries, "aluminium stock record"],
+    [c.customerPayments, "customer payment"],
+    [c.customerRefunds, "customer refund"],
+  ]
+    .filter(([n]) => Number(n) > 0)
+    .map(([n, label]) => `${n} ${label}${Number(n) === 1 ? "" : "s"}`);
+}
+
+/**
+ * Records saved before there were branches are in the main Roznamcha. The
+ * admin moves them, once, to the branch they belong to.
+ */
+function OldRecordsCard({ books, onMoved }: { books: BookDetail[]; onMoved: (message: string) => void }) {
+  const [status, setStatus] = useState<OldRecordsStatus | null>(null);
+  const [targetId, setTargetId] = useState<number | "">("");
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    branchApi.oldRecords().then(setStatus).catch((e) => setError(errorText(e, "Could not load the old records")));
+  }, []);
+
+  if (!status && !error) return null;
+  const main = status?.mainBook;
+  const lines = status ? countLines(status.counts) : [];
+  const target = books.find((b) => b.id === targetId) || null;
+  const choices = books.filter((b) => b.isActive);
+
+  const move = async () => {
+    if (!target) return;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await branchApi.moveOldRecords(target.id);
+      setStatus(result);
+      setConfirming(false);
+      onMoved(`Old records moved to ${target.name}`);
+    } catch (e) {
+      setError(errorText(e, "Could not move the old records"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (status?.moved) {
+    const done = countLines(status.moved.counts);
+    return (
+      <div className="mb-4">
+        <Notice>
+          Old glass and aluminium records were moved to <b>{status.moved.name}</b> on {fmtDate(status.moved.at.slice(0, 10))}
+          {done.length ? `: ${done.join(", ")}.` : "."}
+        </Notice>
+      </div>
+    );
+  }
+
+  return (
+    <Card
+      className="mb-4"
+      title="Old glass and aluminium records"
+      description={`Bills, estimates, quotations and stock saved before there were branches are in ${main?.name || "the main Roznamcha"}. Move them once to the branch they belong to.`}
+    >
+      <ErrorBox>{error}</ErrorBox>
+      {status && (
+        <>
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            {lines.length ? <>In {main?.name} now: {lines.join(", ")}.</> : <>Nothing to move.</>}
+          </p>
+          {lines.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <Field label="Move them to" className="min-w-64">
+                <select className={selectClass} value={targetId} onChange={(e) => setTargetId(e.target.value ? Number(e.target.value) : "")}>
+                  <option value="">Choose a branch…</option>
+                  {choices.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}{b.isDefault ? " (keep them here)" : ""}</option>
+                  ))}
+                </select>
+              </Field>
+              <button type="button" className={primaryButton} disabled={!target} onClick={() => setConfirming(true)}>Move old records</button>
+            </div>
+          )}
+        </>
+      )}
+      {confirming && target && main && (
+        <Modal isOpen onClose={() => setConfirming(false)} className="m-3 max-w-[520px]">
+          <div className="p-5 sm:p-7">
+            <h3 className="mb-2 pr-12 text-xl font-semibold text-gray-800 dark:text-white/90">Move the old records to {target.name}?</h3>
+            {target.id === main.id ? (
+              <p className="text-sm text-gray-600 dark:text-gray-400">They stay in {main.name}. Nothing else changes.</p>
+            ) : (
+              <div className="space-y-2 text-sm text-gray-600 dark:text-gray-400">
+                <p>Everything glass and aluminium in {main.name} moves to {target.name}: {lines.join(", ")}.</p>
+                <p>
+                  The customer payments and refunds move with the bills, so every customer ledger stays complete. Cash payments go to {target.name}&apos;s cash, bank payments to its bank.
+                  {" "}<b>{main.name}&apos;s cash and bank totals go down by these amounts, and {target.name}&apos;s go up.</b> Expenses and other entries stay in {main.name}.
+                </p>
+                <p>This can be done only once.</p>
+              </div>
+            )}
+            <div className="mt-4"><ErrorBox>{error}</ErrorBox></div>
+            <div className="mt-4 flex justify-end gap-3">
+              <button type="button" className={outlineButton} onClick={() => setConfirming(false)}>Cancel</button>
+              <button type="button" className={primaryButton} disabled={saving} onClick={() => void move()}>{saving ? "Moving…" : "Move records"}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </Card>
+  );
+}
+
 export default function ManageBooksPage() {
   const router = useRouter();
   const toast = useToast();
@@ -279,7 +400,7 @@ export default function ManageBooksPage() {
       <Link href="/admin/roznamcha" className={`${linkButton} mb-3 inline-block`}>← Back to the Roznamcha</Link>
       <PageTitle
         title="Manage Roznamchas"
-        subtitle="Each Roznamcha keeps its own cash, bank, expenses and ledgers. Only the users you add can open it."
+        subtitle="Each Roznamcha is a branch: it keeps its own cash, bank, expenses, glass and aluminium bills, quotations, stock and customer ledgers. Only the users you add can open it."
         action={<button type="button" className={primaryButton} onClick={() => setForm({ open: true, editing: null })}>+ New Roznamcha</button>}
       />
       <ErrorBox>{error}</ErrorBox>
@@ -290,6 +411,7 @@ export default function ManageBooksPage() {
           </Notice>
         </div>
       )}
+      {books.length > 0 && <OldRecordsCard books={books} onMoved={saved} />}
       {loading && !books.length && <div className="h-64 animate-pulse rounded-2xl bg-gray-100 dark:bg-white/5" />}
       {!loading && !books.length && !error && <Card><Empty>No Roznamchas yet.</Empty></Card>}
       <div className={`grid gap-4 lg:grid-cols-2 ${loading ? "opacity-60" : ""}`}>
@@ -316,7 +438,7 @@ export default function ManageBooksPage() {
               {book.totals.transactionCount} transaction{book.totals.transactionCount === 1 ? "" : "s"}
               {book.totals.lastDate ? ` · last on ${fmtDate(book.totals.lastDate)}` : ""}
               {book.totals.accountCount === 0 ? " · no cash account yet" : ""}
-              {book.isDefault ? " · receipts from the customer page and amounts paid at billing go here" : ""}
+              
             </p>
             <div className="mt-4">
               <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Users</p>

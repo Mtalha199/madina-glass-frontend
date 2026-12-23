@@ -1,5 +1,6 @@
 import axios from "axios";
 import { storage } from "@/lib/storage";
+import { getActiveBranchId } from "./branch-header";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
@@ -17,6 +18,9 @@ apiClient.interceptors.request.use(
   (config) => {
     const token = storage.getAccessToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
+    // The open branch, unless the request names one itself.
+    const branchId = getActiveBranchId();
+    if (branchId && !config.headers["X-Roznamcha-Id"]) config.headers["X-Roznamcha-Id"] = String(branchId);
     return config;
   },
   (error) => Promise.reject(error)

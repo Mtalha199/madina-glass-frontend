@@ -173,7 +173,7 @@ function LedgerView({ type, id, onBack }: { type: PartyType; id: number; onBack:
             padded={false}
             title="Ledger"
             description={isCustomer
-              ? `Glass and aluminium invoices, payments and refunds. Payments added here or on the customer page are the same record.${severalBooks ? " Payments taken in another Roznamcha count in the balance; their details stay in that Roznamcha." : ""}`
+              ? `Glass and aluminium invoices, payments and refunds. Payments added here or on the customer page are the same record.${severalBooks ? " Only this branch's bills, payments and refunds are here." : ""}`
               : "Click a row to see or change it."}
           >
             <div className="overflow-x-auto">
@@ -369,7 +369,7 @@ export default function PartiesPage() {
               </table>
             </div>
           </Card>
-          {isCustomer && severalBooks && <p className="mt-3 text-xs text-gray-500">Received and refunded are this Roznamcha&apos;s. The balance is what the customer owes the whole shop, the same as on the customer page.</p>}
+          {isCustomer && severalBooks && <p className="mt-3 text-xs text-gray-500">Everything here is this branch&apos;s: the balance is what the customer owes this branch, the same as on the customer page with this branch open.</p>}
           {type === "COMPANY" && <p className="mt-3 text-xs text-gray-500">Companies come from Aluminium Setup. Add what you owe a company with &quot;Bill / amount owed&quot; in its ledger, then each payment reduces it.</p>}
         </>
       )}
