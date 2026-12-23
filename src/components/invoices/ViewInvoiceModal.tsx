@@ -18,7 +18,7 @@ import { downloadSheetPdf, printSheet } from "../documents/documentExport";
 type Copy = "QUOTATION" | "CUSTOMER" | "LABOUR";
 const COPIES: Record<Copy, DocCopy> = {
   QUOTATION: { id: "QUOTATION", label: "Quotation", hint: "Sizes with sqft, rates and the full price" },
-  CUSTOMER: { id: "CUSTOMER", label: "Customer Invoice", hint: "Sizes and total amount only" },
+  CUSTOMER: { id: "CUSTOMER", label: "Customer Invoice", hint: "Sizes, total and any amount due" },
   LABOUR: { id: "LABOUR", label: "Labour Copy", hint: "Sizes and quantities, no amounts" },
 };
 const SHEET_ID = "glass-invoice-sheet";
@@ -160,6 +160,30 @@ export default function ViewInvoiceModal({
   const paidAmount = Number(invoice?.paidAmount || 0);
   const net = Number((billValue - paidAmount).toFixed(2)); // +ve: customer owes, -ve: customer in plus
   const number = invoice?.invoiceNumber || `INV-${invoice?.id || ""}`;
+
+  // What the customer owed before this bill (previous balance from the old
+  // record and earlier bills, less payments), for "Total due" on the print.
+  const carry = useMemo(() => {
+    const id = Number(invoice?.id || 0);
+    const index = ledgerRows.findIndex((r: any) => r.type === "INVOICE" && Number(r.invoiceId) === id);
+    if (!id || index < 0) return null;
+    const previous = index > 0 ? Number(ledgerRows[index - 1].runningBalance || 0) : 0;
+    if (Math.abs(previous) < 0.005) return null;
+    const received = ledgerRows
+      .filter((r: any) => Number(r.invoiceId) === id && (r.type === "PAYMENT" || r.type === "INVOICE_PAYMENT"))
+      .reduce((sum: number, r: any) => sum + Number(r.credit || 0), 0);
+    const due = Number((previous + billValue - received).toFixed(2));
+    return { previous, received, due };
+  }, [ledgerRows, invoice?.id, billValue]);
+  const carryRows = carry
+    ? [
+        carry.previous > 0
+          ? { label: "Previous balance", value: docMoney(carry.previous) }
+          : { label: "Previous advance", value: `− ${docMoney(-carry.previous)}` },
+        ...(carry.received > 0 ? [{ label: "Received on this bill", value: `− ${docMoney(carry.received)}` }] : []),
+        carry.due >= 0 ? { label: "Total Due", value: docMoney(carry.due), strong: true } : { label: "Advance left", value: docMoney(-carry.due), strong: true },
+      ]
+    : [];
   const fileName = (c: string) => `${number}-${c === "QUOTATION" ? "Quotation" : c === "CUSTOMER" ? "Invoice" : "Labour"}`;
 
   // Print / download requests from the invoice list: wait for the sheet.
@@ -532,10 +556,12 @@ export default function ViewInvoiceModal({
               { label: "Subtotal", value: docMoney(subTotal) },
               ...(Number(invoice.discount) > 0 ? [{ label: `Discount (${discountPercent.toFixed(2)}%)`, value: `− ${docMoney(invoice.discount)}` }] : []),
               ...(Number(invoice.carriage) > 0 ? [{ label: "Carriage", value: docMoney(invoice.carriage) }] : []),
-              { label: "Total Amount", value: docMoney(billValue), strong: true },
+              { label: carry ? "This bill" : "Total Amount", value: docMoney(billValue), strong: !carry },
+              ...carryRows,
             ] : [
               { label: "Total pieces", value: totals.qty.toLocaleString() },
-              { label: "Total Amount", value: docMoney(billValue), strong: true },
+              { label: carry ? "This bill" : "Total Amount", value: docMoney(billValue), strong: !carry },
+              ...carryRows,
             ]} />
           </>
         )}

@@ -5,6 +5,9 @@ import ResourceNotFound from "../common/ResourceNotFound";
 import { customersApi } from "@/lib/api/customer";
 import CustomerHistoryModal from "./CustomerHistoryModal";
 import ConfirmModal from "../common/ConfirmModal";
+import { downloadAllCustomers } from "./exportCustomers";
+import CustomerBalanceModal from "./CustomerBalanceModal";
+import { usePermissions } from "@/context/PermissionsContext";
 
 /** Phone digits in one form: "+92 300-1234567" and "0300 1234567" both become "03001234567". */
 function phoneDigits(value: string) {
@@ -38,6 +41,26 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const { hasPermission } = usePermissions();
+  const canAdd = hasPermission("invoice.create");
+  const canSetBalance = hasPermission("invoice.update");
+  const [balanceModal, setBalanceModal] = useState<null | { kind: "create" } | { kind: "edit"; customer: any; opening: any }>(null);
+  const [savedNote, setSavedNote] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState<{ text: string; failed?: boolean } | null>(null);
+
+  const handleExport = async () => {
+    setExporting(true);
+    setExportNote(null);
+    try {
+      const done = await downloadAllCustomers();
+      setExportNote({ text: `Downloaded ${done.customers} customers, ${done.invoices} invoices and ${done.payments} payments.` });
+    } catch (err: any) {
+      setExportNote({ text: err?.response?.data?.message || "Could not download the customers. Please try again.", failed: true });
+    } finally {
+      setExporting(false);
+    }
+  };
   
   const handleViewHistory = (id: number) => {
     setSelectedCustomerId(id);
@@ -103,15 +126,12 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
 
   if (loading) return <Skeleton variant="rectangular" height={400} />;
   if (error) return <ResourceNotFound variant="error" title="Error" message={error} />;
-  if (typeCustomers.length === 0) {
-    const message =
-      filterType === "PERMANENT"
-        ? "No permanent customers found."
-        : filterType === "WALKIN"
-          ? "No walk-in customers found."
-          : "No customers found.";
-    return <ResourceNotFound variant="empty" title="No Customers" message={message} />;
-  }
+  const emptyMessage =
+    filterType === "PERMANENT"
+      ? "No permanent customers found."
+      : filterType === "WALKIN"
+        ? "No walk-in customers found."
+        : "No customers yet. Add a customer, or they are added when you make a bill.";
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/3">
@@ -130,10 +150,42 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
             className="h-11 w-full rounded-lg border border-gray-300 bg-transparent pl-10 pr-3.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
           />
         </div>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          {search.trim() ? `${filteredCustomers.length} of ${typeCustomers.length} customers` : `${typeCustomers.length} customers`}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {search.trim() ? `${filteredCustomers.length} of ${typeCustomers.length} customers` : `${typeCustomers.length} customer${typeCustomers.length === 1 ? "" : "s"}`}
+          </p>
+          {canAdd && filterType !== "PERMANENT" && (
+            <button
+              type="button"
+              onClick={() => { setSavedNote(""); setBalanceModal({ kind: "create" }); }}
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600"
+            >
+              + Add customer
+            </button>
+          )}
+          {filterType === "ALL" && (
+            <button
+              type="button"
+              onClick={() => void handleExport()}
+              disabled={exporting}
+              className="inline-flex h-11 items-center gap-2 rounded-lg bg-white px-4 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              {exporting ? "Preparing…" : "Download all (Excel)"}
+            </button>
+          )}
+        </div>
       </div>
+      {savedNote && (
+        <p role="status" className="border-b border-brand-100 bg-brand-50 px-4 py-2.5 text-sm text-brand-700 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-300">{savedNote}</p>
+      )}
+      {exportNote && (
+        <p role="status" className={`border-b px-4 py-2.5 text-sm ${exportNote.failed ? "border-error-100 bg-error-50 text-error-700" : "border-brand-100 bg-brand-50 text-brand-700 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-300"}`}>
+          {exportNote.text}
+        </p>
+      )}
       <div className="overflow-x-auto">
       <table className="w-full text-left">
         <thead className="bg-gray-50/50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
@@ -165,11 +217,25 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
               <td className="px-6 py-4">{customer.totalInvoices} Bills</td>
               <td className="px-6 py-4">
                 <span className={customer.totalBalance > 0 ? "text-red-600 font-bold" : "text-green-600"}>
-                  Rs. {customer.totalBalance.toLocaleString()}
+                  Rs. {Math.abs(customer.totalBalance).toLocaleString()}
+                  {customer.totalBalance < 0 ? " advance" : ""}
                 </span>
+                {customer.openingBalance && (
+                  <span className="block text-xs text-gray-500">
+                    incl. previous {customer.openingBalance.amount < 0 ? "advance " : ""}Rs. {Math.abs(customer.openingBalance.amount).toLocaleString()}
+                  </span>
+                )}
               </td>
               <td className="px-6 py-4 text-right">
                 <div className="flex items-center justify-end gap-3">
+                  {canSetBalance && (
+                    <button
+                      className="text-gray-700 hover:underline font-medium dark:text-gray-300"
+                      onClick={() => { setSavedNote(""); setBalanceModal({ kind: "edit", customer, opening: customer.openingBalance || null }); }}
+                    >
+                      Previous balance
+                    </button>
+                  )}
                   <button className="text-red-600 hover:underline font-medium" onClick={() => handleDeleteRequest(customer)}>
                     Delete
                   </button>
@@ -180,7 +246,12 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
               </td>
             </tr>
           ))}
-          {filteredCustomers.length === 0 && (
+          {typeCustomers.length === 0 && (
+            <tr>
+              <td colSpan={6} className="px-6 py-10 text-center text-sm text-gray-500">{emptyMessage}</td>
+            </tr>
+          )}
+          {typeCustomers.length > 0 && filteredCustomers.length === 0 && (
             <tr>
               <td colSpan={6} className="px-6 py-10 text-center text-sm text-gray-500">
                 No customer matches &ldquo;{search.trim()}&rdquo;.{" "}
@@ -191,6 +262,13 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
         </tbody>
       </table>
       </div>
+      <CustomerBalanceModal
+        isOpen={!!balanceModal}
+        mode={balanceModal || { kind: "create" }}
+        canSetBalance={canSetBalance}
+        onClose={() => setBalanceModal(null)}
+        onSaved={(message) => { setSavedNote(message); void fetchCustomers(); }}
+      />
       <CustomerHistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
@@ -204,7 +282,7 @@ export default function CustomersContent({ filterType = "ALL" }: { filterType?: 
         }}
         onConfirm={handleDeleteConfirm}
         title={Number(customerToDelete?.totalInvoices || 0) > 0 ? "Cannot Delete Customer" : "Delete Customer"}
-        message={`Are you sure you want to delete customer ${customerToDelete?.name || ""}? This action cannot be undone.`}
+        message={`Are you sure you want to delete customer ${customerToDelete?.name || ""}?${customerToDelete?.openingBalance ? ` Their previous balance of Rs. ${Math.abs(Number(customerToDelete.openingBalance.amount)).toLocaleString()} will be removed too.` : ""} This action cannot be undone.`}
         blockedMessage={
           Number(customerToDelete?.totalInvoices || 0) > 0
             ? `This customer has ${customerToDelete?.totalInvoices} invoice(s). Remove related invoices first, then delete the customer.`

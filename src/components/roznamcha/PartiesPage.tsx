@@ -39,6 +39,7 @@ const TYPES: { key: PartyType; label: string; one: string }[] = [
 ];
 
 const ROW_LABEL: Record<string, string> = {
+  OPENING: "Previous balance",
   INVOICE: "Glass invoice",
   INVOICE_PAYMENT: "Paid at billing",
   ALUMINIUM_INVOICE: "Aluminium invoice",

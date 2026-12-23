@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { invoicesApi } from "@/lib/api/invoice";
 
 const TYPE_LABEL: Record<string, string> = {
+  OPENING: "Previous balance",
   INVOICE: "Glass bill",
   INVOICE_PAYMENT: "Paid at billing",
   ALUMINIUM_INVOICE: "Aluminium bill",

@@ -1172,7 +1172,7 @@ export default function CustomerHistoryModal({ isOpen, onClose, customerId, onPa
                     {ledgerRows.map((row: any, idx: number) => (
                       <tr key={`${row.type || "ROW"}-${row.invoiceId || row.paymentId || row.ref || idx}-${idx}`} className="border-b border-gray-100 dark:border-gray-800">
                         <td className="px-3 py-2">{new Date(row.date || row.createdAt).toLocaleDateString()}</td>
-                        <td className="px-3 py-2 text-xs">{row.type?.replace("_", " ") || "—"}</td>
+                        <td className="px-3 py-2 text-xs">{row.type === "OPENING" ? "PREVIOUS BALANCE" : row.type?.replace("_", " ") || "—"}{row.type === "OPENING" && row.credit > 0 ? " (advance)" : ""}</td>
                         <td className="px-3 py-2">{row.ref || "—"}</td>
                         <td className="px-3 py-2 text-xs">{row.method || "—"}</td>
                         <td className="px-3 py-2 text-right text-red-600">Rs. {Number(row.debit || 0).toLocaleString()}</td>
